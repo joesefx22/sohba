@@ -37,7 +37,7 @@ class AchievementsTab extends StatelessWidget {
           child: TabBarView(
             children: [
               BadgesPage(),
-              TitlesPage(),
+              TitlesPage(embedded: true), // ✅ التعديل — بدون AppBar مزدوج
               _StreaksListView(),
             ],
           ),
@@ -82,7 +82,7 @@ class _StreaksListView extends StatelessWidget {
     );
   }
 
-  Widget _streakCard(HabitStreak h) {
+  Widget _streakCard(dynamic h) {
     final color =
         h.currentStreak > 0 ? AppColors.streak : AppColors.textSecondary;
     return GlassContainer(

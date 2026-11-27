@@ -3,9 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/badge.dart';
 import '../../providers/badge_provider.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
-import '../../widgets/ribbon_card.dart';
 
 class BadgesPage extends StatelessWidget {
   const BadgesPage({super.key});
@@ -15,122 +13,42 @@ class BadgesPage extends StatelessWidget {
     final provider = context.watch<BadgeProvider>();
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: const Color(0xFFF7F8F3),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            // ── Header card ──
-            RibbonCard(
-              accent: AppColors.gold,
-              radius: 24,
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: AppColors.gold.withValues(alpha: .16),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: AppColors.gold.withValues(alpha: .4),
-                          ),
-                        ),
-                        child: const Icon(Icons.emoji_events_rounded,
-                            color: AppColors.goldBright, size: 24),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'الميداليات',
-                              style: TextStyle(
-                                color: AppColors.text,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              '${provider.unlockedCount} / ${provider.totalCount} مفتوحة',
-                              style: AppText.caption.copyWith(fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: LinearProgressIndicator(
-                      value: provider.completionPercent,
-                      minHeight: 10,
-                      backgroundColor: Colors.white.withValues(alpha: .10),
-                      valueColor: const AlwaysStoppedAnimation(
-                        AppColors.goldBright,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // ── Categories ──
+            _headerCard(provider),
+            const SizedBox(height: 16),
             ...BadgeCategory.values.map((cat) {
               final list = provider.byCategory(cat);
               if (list.isEmpty) return const SizedBox.shrink();
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10, right: 4),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 4,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            gradient: AppColors.goldGradient,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          cat.labelAr,
-                          style: const TextStyle(
-                            color: AppColors.goldBright,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _sectionTitle(cat.labelAr),
+                  const SizedBox(height: 10),
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      childAspectRatio: 0.8,
+                      crossAxisCount: 2,
+                      childAspectRatio: 0.62,
                       crossAxisSpacing: 10,
-                      mainAxisSpacing: 12,
+                      mainAxisSpacing: 10,
                     ),
                     itemCount: list.length,
-                    itemBuilder: (_, i) => _BadgeTile(
-                      badge: list[i],
-                      unlocked: provider.isUnlocked(list[i].id),
-                    ),
+                    itemBuilder: (_, i) {
+                      final b = list[i];
+                      final unlocked = provider.isUnlocked(b.id);
+                      return _MedalCard(
+                        badge: b,
+                        unlocked: unlocked,
+                      );
+                    },
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                 ],
               );
             }),
@@ -139,57 +57,67 @@ class BadgesPage extends StatelessWidget {
       ),
     );
   }
-}
 
-class _BadgeTile extends StatelessWidget {
-  final Badge badge;
-  final bool unlocked;
-  const _BadgeTile({required this.badge, required this.unlocked});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = unlocked ? badge.tier.color : Colors.grey.shade700;
-    return GestureDetector(
-      onTap: () => _show(context),
+  Widget _headerCard(BadgeProvider provider) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF146C43), Color(0xFF1E9B6B)],
+        ),
+        borderRadius: BorderRadius.circular(24),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: unlocked
-                  ? color.withValues(alpha: .22)
-                  : Colors.black.withValues(alpha: .35),
-              border: Border.all(
-                color: unlocked ? color : Colors.grey.shade800,
-                width: 2,
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .22),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.emoji_events_rounded,
+                    color: Color(0xFFFFE082), size: 24),
               ),
-              boxShadow: unlocked
-                  ? [
-                      BoxShadow(
-                        color: color.withValues(alpha: .45),
-                        blurRadius: 14,
-                      )
-                    ]
-                  : null,
-            ),
-            child: Icon(
-              unlocked ? badge.iconData : Icons.help_outline,
-              size: 32,
-              color: unlocked ? color : Colors.grey.shade600,
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'الميداليات',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${provider.unlockedCount} / ${provider.totalCount} مفتوحة',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            unlocked ? badge.nameAr : '???',
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: unlocked ? AppColors.text : AppColors.textSecondary,
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: provider.completionPercent,
+              minHeight: 10,
+              backgroundColor: Colors.white24,
+              valueColor:
+                  const AlwaysStoppedAnimation(Color(0xFFFFE082)),
             ),
           ),
         ],
@@ -197,77 +125,210 @@ class _BadgeTile extends StatelessWidget {
     );
   }
 
-  void _show(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppColors.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+  Widget _sectionTitle(String label) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 16,
+          decoration: BoxDecoration(
+            color: const Color(0xFF146C43),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFF146C43),
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+class _MedalCard extends StatelessWidget {
+  const _MedalCard({required this.badge, required this.unlocked});
+
+  final Badge badge;
+  final bool unlocked;
+
+  Color get _primaryColor {
+    switch (badge.tier) {
+      case BadgeTier.bronze: return const Color(0xFFB87333);
+      case BadgeTier.silver: return const Color(0xFF9EAEA7);
+      case BadgeTier.gold: return const Color(0xFFD4A017);
+      case BadgeTier.platinum: return const Color(0xFF6DE7B0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = 0; // placeholder — BadgeProvider could expose progress
+    final target = badge.targetValue ?? 1;
+    final ratio = target == 0 ? 0.0 : (current / target).clamp(0.0, 1.0);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: unlocked ? const Color(0xFFFFFDF4) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: unlocked ? const Color(0xFFE6C86E) : const Color(0xFFEAECE8),
+          width: unlocked ? 1.8 : 1,
+        ),
       ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: badge.tier.color.withValues(alpha: .22),
-                border: Border.all(color: badge.tier.color, width: 3),
-                boxShadow: unlocked
-                    ? [
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // شريط V أعلى اليمين
+          Align(
+            alignment: AlignmentDirectional.topEnd,
+            child: unlocked
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF146C43),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'نِلْتَه',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  )
+                : const SizedBox(height: 18),
+          ),
+
+          // الميدالية
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              Column(
+                children: [
+                  Icon(
+                    Icons.bookmark,
+                    size: 22,
+                    color: unlocked
+                        ? const Color(0xFFE59A1A)
+                        : const Color(0xFFCFD4D0),
+                  ),
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: unlocked
+                            ? [
+                                _primaryColor,
+                                _primaryColor.withValues(alpha: 0.75),
+                              ]
+                            : const [
+                                Color(0xFFD9DDD9),
+                                Color(0xFFBFC5C0),
+                              ],
+                      ),
+                      border: Border.all(color: Colors.white, width: 2.5),
+                      boxShadow: [
                         BoxShadow(
-                          color: badge.tier.color.withValues(alpha: .5),
-                          blurRadius: 22,
+                          color: (unlocked ? _primaryColor : Colors.grey)
+                              .withValues(alpha: 0.25),
+                          blurRadius: 8,
                         ),
-                      ]
-                    : null,
+                      ],
+                    ),
+                    child: Icon(
+                      badge.iconData,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                ],
               ),
-              child: Icon(
-                unlocked ? badge.iconData : Icons.help_outline,
-                size: 48,
-                color: badge.tier.color,
-              ),
+              if (!unlocked)
+                const Positioned(
+                  bottom: 0,
+                  left: 0,
+                  child: CircleAvatar(
+                    radius: 10,
+                    backgroundColor: Colors.white,
+                    child: Icon(Icons.lock,
+                        size: 12, color: Color(0xFFB59A5B)),
+                  ),
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 8),
+          Text(
+            badge.nameAr,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: unlocked
+                  ? const Color(0xFF145235)
+                  : const Color(0xFF6B7770),
             ),
-            const SizedBox(height: 16),
-            Text(
-              unlocked ? badge.nameAr : 'ميدالية مقفلة',
-              style: const TextStyle(
-                color: AppColors.text,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-              ),
+          ),
+          Text(
+            badge.description,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: Color(0xFF8A9790),
             ),
-            const SizedBox(height: 6),
-            Text(
-              badge.description,
-              textAlign: TextAlign.center,
-              style: AppText.caption,
-            ),
-            const SizedBox(height: 12),
+          ),
+          const SizedBox(height: 8),
+          if (unlocked)
             Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 14, vertical: 5),
+              padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: badge.tier.color.withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: badge.tier.color.withValues(alpha: .5),
+                color: const Color(0xFFFAF3DC),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                '«أحبُّ الأعمال إلى الله أدومُها وإن قلّ»',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF8C6214),
                 ),
               ),
-              child: Text(
-                badge.tier.labelAr,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: badge.tier.color,
-                ),
+            )
+          else ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: LinearProgressIndicator(
+                value: ratio,
+                minHeight: 7,
+                backgroundColor: const Color(0xFFEAECE9),
+                valueColor: const AlwaysStoppedAnimation(Color(0xFF2F8F5B)),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$target / $current',
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFF8A9790),
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }

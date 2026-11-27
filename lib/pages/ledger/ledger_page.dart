@@ -107,10 +107,10 @@ class _LedgerPageState extends State<LedgerPage> {
     );
   }
 
+  // ✅ شال رصيد الإيمان، وأبرز الحسنات
   Widget _summaryCard(Map<String, dynamic> s) {
     final hasanat = (s['total_hasanat'] as num?)?.toInt() ?? 0;
     final sayyiat = (s['total_sayyiat'] as num?)?.toInt() ?? 0;
-    final iman = (s['iman'] as num?)?.toDouble() ?? 0;
     return RibbonCard(
       accent: AppColors.gold,
       radius: 24,
@@ -120,72 +120,39 @@ class _LedgerPageState extends State<LedgerPage> {
         children: [
           Row(
             children: [
-              const Icon(Icons.stars_rounded,
-                  color: AppColors.goldBright, size: 20),
+              const Icon(Icons.eco_rounded,
+                  color: AppColors.emerald, size: 20),
               const SizedBox(width: 8),
-              Text('رصيد الإيمان',
+              Text('مجموع الحسنات',
                   style: AppText.caption.copyWith(fontSize: 12)),
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                iman.toStringAsFixed(1),
-                style: const TextStyle(
-                  fontSize: 46,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.goldBright,
-                  height: 1.1,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text('إيمان',
-                  style: AppText.body.copyWith(
-                    color: AppColors.textSecondary,
-                    fontSize: 14,
-                  )),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _miniStat('حسنات', '$hasanat', AppColors.emerald),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _miniStat('سيئات', '$sayyiat', AppColors.error),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _miniStat(String label, String value, Color c) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.withValues(alpha: .35)),
-      ),
-      child: Column(
-        children: [
           Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
+            '$hasanat',
+            style: const TextStyle(
+              fontSize: 46,
               fontWeight: FontWeight.w800,
-              color: c,
+              color: AppColors.emerald,
+              height: 1.1,
             ),
           ),
-          const SizedBox(height: 2),
-          Text(label, style: AppText.caption.copyWith(fontSize: 11)),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              const Icon(Icons.remove_circle_outline,
+                  color: AppColors.error, size: 18),
+              const SizedBox(width: 6),
+              Text(
+                '$sayyiat سيئة',
+                style: AppText.body.copyWith(
+                  color: AppColors.error,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

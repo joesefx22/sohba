@@ -88,13 +88,11 @@ class DashboardV2 extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: _QuickActions(
               onPrayer: () => _push(context, const PrayerPage()),
-              onQuran: () => _push(context, const ContentTab()),
+              onContent: () => _push(context, const ContentTab()),
               onQiyam: () => _push(context, const QiyamPage()),
               onDaily: () => _push(context, const DailyLessonPage()),
-              onLeaderboard: () =>
-                  _push(context, const LeaderboardPage()),
-              onAchievements: () =>
-                  _push(context, const AchievementsTab()),
+              onLeaderboard: () => _push(context, const LeaderboardPage()),
+              onAchievements: () => _push(context, const AchievementsTab()),
             ),
           ),
           const SizedBox(height: 18),
@@ -155,7 +153,10 @@ class DashboardV2 extends StatelessWidget {
           const SizedBox(height: 14),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: _NextAchievementCard(badges: badges),
+            child: _NextAchievementCard(
+              badges: badges,
+              currentStreak: streak.currentStreak, // ✅ fix progress
+            ),
           ),
 
           if (lesson.lesson != null) ...[
@@ -222,12 +223,27 @@ class DashboardV2 extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('انتهى وقت هذه الصلاة')),
       );
+      return;
+    }
+    // ✅ بعد التسجيل: تحديث الستريك والعادات والبروفايل
+    try {
+      final auth = context.read<AuthProvider>();
+      final userId = auth.user?.id;
+      if (userId != null) {
+        await Future.wait([
+          auth.refreshProfile(),
+          context.read<StreakProvider>().recordActivity(userId: userId),
+          context.read<HabitStreakProvider>().loadForUser(userId),
+        ]);
+      }
+    } catch (e) {
+      debugPrint('post-record refresh: $e');
     }
   }
 }
 
 // ─────────────────────────────────────────────────────────────
-// Hero profile (بدون إيمان/مستوى)
+// Hero profile
 // ─────────────────────────────────────────────────────────────
 class _HeroProfile extends StatelessWidget {
   const _HeroProfile({
@@ -531,9 +547,6 @@ class _MosqueFallback extends StatelessWidget {
       );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Smart "الآن" card — الصلاة الحالية/القادمة
-// ─────────────────────────────────────────────────────────────
 class _SmartNowCard extends StatefulWidget {
   const _SmartNowCard({
     required this.prayer,
@@ -700,8 +713,7 @@ class _SmartNowCardState extends State<_SmartNowCard> {
                           child: _actionButton(
                             label: 'صليت جماعة',
                             color: AppColors.emerald,
-                            onTap: () =>
-                                widget.onRecord(prayer, true),
+                            onTap: () => widget.onRecord(prayer, true),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -709,8 +721,7 @@ class _SmartNowCardState extends State<_SmartNowCard> {
                           child: _actionButton(
                             label: 'صليت فردي',
                             color: AppColors.mint,
-                            onTap: () =>
-                                widget.onRecord(prayer, false),
+                            onTap: () => widget.onRecord(prayer, false),
                           ),
                         ),
                       ],
@@ -831,13 +842,10 @@ class _PrayerFallback extends StatelessWidget {
       );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Quick actions (6 عناصر — بدون أذكار/سنن)
-// ─────────────────────────────────────────────────────────────
 class _QuickActions extends StatelessWidget {
   const _QuickActions({
     required this.onPrayer,
-    required this.onQuran,
+    required this.onContent,
     required this.onQiyam,
     required this.onDaily,
     required this.onLeaderboard,
@@ -845,7 +853,7 @@ class _QuickActions extends StatelessWidget {
   });
 
   final VoidCallback onPrayer;
-  final VoidCallback onQuran;
+  final VoidCallback onContent;
   final VoidCallback onQiyam;
   final VoidCallback onDaily;
   final VoidCallback onLeaderboard;
@@ -855,8 +863,8 @@ class _QuickActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = <_ActionData>[
       _ActionData('الصلاة', Icons.mosque_rounded, AppColors.gold, onPrayer),
-      _ActionData('القرآن', Icons.menu_book_rounded,
-          const Color(0xFF73C8EA), onQuran),
+      _ActionData('المحتوى', Icons.menu_book_rounded,
+          const Color(0xFF73C8EA), onContent),
       _ActionData('القيام', Icons.nightlight_round,
           const Color(0xFFB18AE8), onQiyam),
       _ActionData('الدروس', Icons.event_note_rounded,
@@ -916,9 +924,6 @@ class _ActionData {
   final VoidCallback onTap;
 }
 
-// ─────────────────────────────────────────────────────────────
-// Streak achievement (كما هو)
-// ─────────────────────────────────────────────────────────────
 class _StreakAchievementCard extends StatelessWidget {
   const _StreakAchievementCard({
     required this.current,
@@ -1051,9 +1056,6 @@ class _StreakAchievementCard extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// Habits card (بدون أذكار)
-// ─────────────────────────────────────────────────────────────
 class _HabitsCard extends StatelessWidget {
   const _HabitsCard({
     required this.habits,
@@ -1179,12 +1181,14 @@ class _HabitsCard extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// Next achievement (كما هو — badges تبقى)
-// ─────────────────────────────────────────────────────────────
 class _NextAchievementCard extends StatelessWidget {
-  const _NextAchievementCard({required this.badges});
+  const _NextAchievementCard({
+    required this.badges,
+    required this.currentStreak, // ✅ fix progress bar
+  });
+
   final BadgeProvider badges;
+  final int currentStreak;
 
   @override
   Widget build(BuildContext context) {
@@ -1215,6 +1219,10 @@ class _NextAchievementCard extends StatelessWidget {
     locked.sort((a, b) => (a.targetValue ?? 0).compareTo(b.targetValue ?? 0));
     final next = locked.first;
     final target = next.targetValue ?? 1;
+
+    // ✅ progress تقريبي بناءً على الستريك الحالي
+    final current = currentStreak.clamp(0, target);
+    final progress = target == 0 ? 0.0 : current / target;
 
     return RibbonCard(
       accent: next.tier.color,
@@ -1281,24 +1289,23 @@ class _NextAchievementCard extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: LinearProgressIndicator(
-              value: 0,
+              value: progress,
               minHeight: 6,
               backgroundColor: Colors.white.withValues(alpha: .12),
               valueColor: AlwaysStoppedAnimation(next.tier.color),
             ),
           ),
           const SizedBox(height: 6),
-          Text('الهدف: $target',
-              style: AppText.caption.copyWith(fontSize: 11)),
+          Text(
+            '$current / $target — الهدف: $target',
+            style: AppText.caption.copyWith(fontSize: 11),
+          ),
         ],
       ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// Lesson card (كما هو)
-// ─────────────────────────────────────────────────────────────
 class _LessonCard extends StatelessWidget {
   const _LessonCard({
     required this.title,
@@ -1357,9 +1364,6 @@ class _LessonCard extends StatelessWidget {
       );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Mini balance (كما هو)
-// ─────────────────────────────────────────────────────────────
 class _MiniBalance extends StatelessWidget {
   const _MiniBalance({
     required this.label,

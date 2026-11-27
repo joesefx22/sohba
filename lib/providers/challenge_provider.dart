@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/challenge.dart';
 import '../services/challenge_service.dart';
@@ -29,6 +30,7 @@ class ChallengeProvider extends ChangeNotifier {
     }
   }
 
+  /// Legacy single-group create (still works). UI now uses the RPC directly.
   Future<void> create({
     required String groupId,
     required String userId,
@@ -48,6 +50,35 @@ class ChallengeProvider extends ChangeNotifier {
     await loadForGroup(groupId);
   }
 
+  /// ✅ NEW: Create multi-group challenge via RPC (admin only).
+  /// Returns the new challenge id, or null on error.
+  Future<String?> createMultiGroup({
+    required String groupId,
+    required String title,
+    required String type,
+    required String dailyTime, // "HH:mm"
+    required int targetDays,
+    required List<String> groupIds,
+  }) async {
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'create_multi_group_challenge',
+        params: {
+          'p_title': title,
+          'p_type': type,
+          'p_daily_time': dailyTime,
+          'p_target_days': targetDays,
+          'p_group_ids': groupIds,
+        },
+      );
+      await loadForGroup(groupId);
+      return res as String?;
+    } catch (e) {
+      debugPrint('ChallengeProvider.createMultiGroup: $e');
+      return null;
+    }
+  }
+
   Future<void> join({
     required String challengeId,
     required String userId,
@@ -55,5 +86,23 @@ class ChallengeProvider extends ChangeNotifier {
   }) async {
     await ChallengeService.join(challengeId: challengeId, userId: userId);
     await loadForGroup(groupId);
+  }
+
+  /// ✅ NEW: Finalize + notify all participants. Returns winner name.
+  Future<String?> finalize({
+    required String challengeId,
+    required String groupId,
+  }) async {
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'finalize_challenge_and_notify',
+        params: {'p_challenge_id': challengeId},
+      );
+      await loadForGroup(groupId);
+      return res as String?;
+    } catch (e) {
+      debugPrint('ChallengeProvider.finalize: $e');
+      return null;
+    }
   }
 }

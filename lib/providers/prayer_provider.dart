@@ -19,6 +19,10 @@ class PrayerProvider extends ChangeNotifier {
   Map<PrayerName, PrayerStatus> get statuses => _statuses;
   bool get loading => _loading;
 
+  /// مجموع حسنات اليوم
+  int get todayHasanat =>
+      PrayerEngine.totalHasanatForDay(_statuses);
+
   String? get _userId => Supabase.instance.client.auth.currentUser?.id;
 
   Future<void> load() async {
@@ -43,9 +47,15 @@ class PrayerProvider extends ChangeNotifier {
     _startAutoRefresh();
   }
 
-  Future<bool> record(PrayerName prayer, {required bool congregation}) async {
+  // ══════════════════════════════════════════════════════════
+  // New record API — يقبل أي status + toggle off
+  // ══════════════════════════════════════════════════════════
+  Future<bool> recordWithStatus(PrayerName prayer, PrayerStatus status) async {
     final userId = _userId;
     if (userId == null) return false;
+
+    // منع اختيار upcoming
+    if (status == PrayerStatus.upcoming) return false;
 
     final now = DateTime.now();
     if (now.isAfter(PrayerEngine.deadlineForDay(_selectedDate))) {
@@ -53,40 +63,64 @@ class PrayerProvider extends ChangeNotifier {
       return false;
     }
 
-    if (_statuses[prayer] != PrayerStatus.pending) return false;
+    final current = _statuses[prayer];
 
-    final newStatus = congregation
-        ? PrayerStatus.congregation
-        : PrayerStatus.individual;
+    // ═══ Toggle off ═══
+    // - ضغط على نفس الحالة مرة تانية
+    // - أو status == pending (مسح)
+    if (status == PrayerStatus.pending || current == status) {
+      if (current == PrayerStatus.pending || current == PrayerStatus.upcoming) {
+        return false;
+      }
+      final cleared = PrayerLog(
+        id: PrayerLog.makeId(userId, _selectedDate, prayer),
+        userId: userId,
+        date: _selectedDate,
+        prayer: prayer,
+        status: PrayerStatus.pending,
+        hasanat: 0,
+        sayyiat: 0,
+      );
+      await _repo.save(cleared);
+      _statuses = {..._statuses, prayer: PrayerStatus.pending};
+      notifyListeners();
+      return true;
+    }
 
-    final (hasanat, sayyiat) = PrayerEngine.rewardsFor(newStatus);
+    // ═══ تسجيل ═══
+    final (hasanat, sayyiat) = PrayerEngine.rewardsFor(status);
     final log = PrayerLog(
       id: PrayerLog.makeId(userId, _selectedDate, prayer),
       userId: userId,
       date: _selectedDate,
       prayer: prayer,
-      status: newStatus,
+      status: status,
       hasanat: hasanat,
       sayyiat: sayyiat,
       recordedAt: now,
     );
 
     await _repo.save(log);
-    _statuses = {..._statuses, prayer: newStatus};
+    _statuses = {..._statuses, prayer: status};
     notifyListeners();
     return true;
   }
 
-  /// Legacy alias — lock_screen.dart بينادي `recordPrayer`.
-  Future<bool> recordPrayer(
-    PrayerName prayer, {
-    required bool congregation,
-  }) =>
+  // Backward compat
+  Future<bool> record(PrayerName prayer, {required bool congregation}) =>
+      recordWithStatus(
+        prayer,
+        congregation ? PrayerStatus.congregation : PrayerStatus.individual,
+      );
+
+  Future<bool> recordPrayer(PrayerName prayer, {required bool congregation}) =>
       record(prayer, congregation: congregation);
 
-  /// Legacy — نظام القضاء اتشال. no-op ترجع false.
   Future<bool> markRepented(PrayerName prayer) async => false;
 
+  // ══════════════════════════════════════════════════════════
+  // Sweep
+  // ══════════════════════════════════════════════════════════
   Future<void> _sweepMissed() async {
     final userId = _userId;
     if (userId == null) return;
@@ -104,7 +138,8 @@ class PrayerProvider extends ChangeNotifier {
 
       for (final prayer in PrayerName.values) {
         final s = logged[prayer];
-        if (s == PrayerStatus.congregation ||
+        if (s == PrayerStatus.mosque ||
+            s == PrayerStatus.congregation ||
             s == PrayerStatus.individual ||
             s == PrayerStatus.missed) {
           continue;

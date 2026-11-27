@@ -162,7 +162,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   _tile(
                     icon: Icons.info_outline,
                     title: 'الإصدار',
-                    subtitle: '0.1.0 (MVP)',
+                    subtitle: '0.2.0', // ✅ محدّث
                     onTap: null,
                     accent: AppColors.textSecondary,
                   ),

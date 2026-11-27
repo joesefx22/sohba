@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_config.dart';
+import '../data/local/local_prefs.dart';
 import '../providers/auth_provider.dart';
 import '../providers/badge_provider.dart';
 import '../providers/challenge_provider.dart';
@@ -17,6 +18,7 @@ import '../services/adhan_scheduler.dart';
 import '../services/adhan_service.dart';
 import '../services/location_service.dart';
 import '../services/notification_scheduler.dart';
+import '../services/push_notification_service.dart';
 import '../services/scheduler_service.dart';
 import '../services/update_service.dart';
 import '../theme/app_colors.dart';
@@ -52,7 +54,7 @@ class _SplashPageState extends State<SplashPage> {
     final titleProvider = context.read<TitleProvider>();
     final habitsProvider = context.read<HabitStreakProvider>();
 
-    // ✅ فحص التحديث (best-effort، لو مفيش نت يتجاهل)
+    // ✅ فحص التحديث
     final update = await UpdateService.check();
     if (mounted && update != null) {
       await showUpdateDialog(context, update);
@@ -67,25 +69,41 @@ class _SplashPageState extends State<SplashPage> {
     }
 
     if (!mounted) return;
-    if (!auth.isLoggedIn) { _go(const LoginPage()); return; }
+    if (!auth.isLoggedIn) {
+      _go(const LoginPage());
+      return;
+    }
 
     final userId = auth.user!.id;
 
+    // ✅ طلب إذن الإشعارات تلقائيًا (مرة واحدة فقط)
+    try {
+      final asked = await LocalPrefs.instance.getString('notif_perm_asked');
+      if (asked != '1') {
+        await PushNotificationService.requestPermissions();
+        await LocalPrefs.instance.setString('notif_perm_asked', '1');
+      }
+    } catch (e) {
+      debugPrint('auto permission: $e');
+    }
+
     try {
       await SchedulerService.runDailyMaintenance(
-        userId: userId, streakProvider: streakProvider,
+        userId: userId,
+        streakProvider: streakProvider,
       );
-    } catch (e) { debugPrint('SchedulerService error: $e'); }
+    } catch (e) {
+      debugPrint('SchedulerService error: $e');
+    }
 
     if (!mounted) return;
 
     await Future.wait([
       groupProvider.loadForUser(userId),
-      prayerProvider.load(),                     // ✅ الجديد
-      badgeProvider.loadForUser(userId),          // ✅ باقي
+      prayerProvider.load(),
+      badgeProvider.loadForUser(userId),
       streakProvider.loadForUser(userId),
       notificationProvider.loadForUser(userId),
-      // ❌ athkarProvider.loadAll — محذوف
       auth.refreshProfile(),
       titleProvider.loadForUser(userId),
       habitsProvider.loadForUser(userId),
@@ -96,9 +114,12 @@ class _SplashPageState extends State<SplashPage> {
     await lockProvider.loadFromServer(userId);
 
     if (auth.profile == null) {
-      try { await auth.refreshProfile(); } catch (_) {}
+      try {
+        await auth.refreshProfile();
+      } catch (_) {}
       if (auth.profile == null) {
-        _go(const _ConnectionErrorPage()); return;
+        _go(const _ConnectionErrorPage());
+        return;
       }
     }
 

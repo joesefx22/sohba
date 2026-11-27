@@ -1,23 +1,23 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-// ✅ REMOVED: import 'package:shared_preferences/shared_preferences.dart';
-// ✅ REMOVED: import '../config/app_config.dart';
 import '../models/prayer_log.dart';
 import 'adhan_service.dart';
 import 'notification_service.dart';
+import 'prayer_engine.dart';
 import 'push_notification_service.dart';
 
 class NotificationScheduler {
   NotificationScheduler._();
 
-  // Deterministic IDs (avoid collisions).
-  static const int _idAdhanBase   = 1000;  // 1000..1004 (5 prayers)
-  static const int _idReminderBase = 2000; // 2000..2004 (reminders before adhan)
+  // Deterministic IDs — 2 days × 5 prayers
+  // Day 0 adhan: 1000-1004, Day 1: 1010-1014
+  // Day 0 reminders: 2000-2004, Day 1: 2010-2014
+  static const int _idAdhanBase    = 1000;
+  static const int _idReminderBase = 2000;
   static const int _idStreak       = 3000;
-  // ✅ REMOVED: static const int _idDailyLesson = 4000;
 
-  /// Full reschedule — call this on app start and after any preference change.
+  /// Full reschedule — app start + after any preference change.
   static Future<void> rescheduleAll() async {
     if (!PushNotificationService.isInitialized) {
       debugPrint('NotificationScheduler: plugin not initialized');
@@ -27,60 +27,65 @@ class NotificationScheduler {
     final enabled = await NotificationService.isEnabled();
     if (!enabled) {
       await PushNotificationService.cancelAll();
-      debugPrint('NotificationScheduler: notifications disabled by user');
+      debugPrint('NotificationScheduler: notifications disabled');
       return;
     }
 
     await PushNotificationService.cancelAll();
-
     await _schedulePrayerAdhans();
     await _scheduleStreakReminder();
 
     final pending = await PushNotificationService.pending();
-    debugPrint('NotificationScheduler: ${pending.length} notifications scheduled');
+    debugPrint('NotificationScheduler: ${pending.length} scheduled');
   }
 
   // ============================================
-  // PRAYER ADHANS + REMINDERS
+  // ADHAN + REMINDERS (2-day lookahead)
   // ============================================
-
   static Future<void> _schedulePrayerAdhans() async {
     final adhanEnabled = await NotificationService.isAdhanEnabled();
     final reminderMinutes = await NotificationService.reminderMinutes();
     final now = DateTime.now();
 
-    for (var i = 0; i < PrayerName.values.length; i++) {
-      final prayer = PrayerName.values[i];
-      final adhanTime = AdhanService.timeFor(prayer, onDate: now);
+    for (var dayOffset = 0; dayOffset < 2; dayOffset++) {
+      final baseDate = DateTime(now.year, now.month, now.day)
+          .add(Duration(days: dayOffset));
 
-      if (adhanTime.isBefore(now)) continue;
+      for (var i = 0; i < PrayerName.values.length; i++) {
+        final prayer = PrayerName.values[i];
+        final adhanTime = AdhanService.timeFor(prayer, onDate: baseDate);
+        if (adhanTime.isBefore(now)) continue;
 
-      // ✅ Adhan notification with custom sound (works when app closed)
-      if (adhanEnabled) {
-        await PushNotificationService.schedule(
-          id: _idAdhanBase + i,
-          title: 'حان وقت ${prayer.arabicName}',
-          body: _adhanBody(prayer),
-          when: adhanTime,
-          channelId: PushNotificationService.channelAdhan,
-          payload: 'prayer:${prayer.name}',
-          isAdhan: true, // ← ده اللي بيفعّل الصوت
-        );
-      }
+        // اليوم المرجعي للصلاة (لو الفجر 3ص يبقى يوم أمس)
+        final prayerDay = PrayerEngine.currentPrayerDay(adhanTime);
+        final id = _idAdhanBase + (dayOffset * 10) + i;
 
-      // ---- Pre-adhan reminder ----
-      if (reminderMinutes > 0) {
-        final reminderTime =
-            adhanTime.subtract(Duration(minutes: reminderMinutes));
-        if (reminderTime.isAfter(now)) {
-          await PushNotificationService.schedule(
-            id: _idReminderBase + i,
-            title: '${prayer.arabicName} بعد $reminderMinutes دقيقة',
-            body: 'استعد للصلاة — الأذان يقترب',
-            when: reminderTime,
-            channelId: PushNotificationService.channelPrayer,
-            payload: 'prayer:${prayer.name}:reminder',
+        // ════════ Adhan with quick-record actions ════════
+        if (adhanEnabled) {
+          await PushNotificationService.scheduleAdhanWithActions(
+            id: id,
+            title: 'حان وقت ${prayer.arabicName}',
+            body: _adhanBody(prayer),
+            when: adhanTime,
+            prayer: prayer,
+            date: prayerDay,
           );
+        }
+
+        // ════════ Pre-adhan reminder ════════
+        if (reminderMinutes > 0) {
+          final reminderTime =
+              adhanTime.subtract(Duration(minutes: reminderMinutes));
+          if (reminderTime.isAfter(now)) {
+            await PushNotificationService.schedule(
+              id: _idReminderBase + (dayOffset * 10) + i,
+              title: '${prayer.arabicName} بعد $reminderMinutes دقيقة',
+              body: 'استعد للصلاة — الأذان يقترب',
+              when: reminderTime,
+              channelId: PushNotificationService.channelPrayer,
+              payload: 'prayer:${prayer.name}:reminder',
+            );
+          }
         }
       }
     }
@@ -102,9 +107,8 @@ class NotificationScheduler {
   }
 
   // ============================================
-  // STREAK REMINDER (9 PM daily)
+  // STREAK REMINDER
   // ============================================
-
   static Future<void> _scheduleStreakReminder() async {
     final enabled = await NotificationService.isStreakReminderEnabled();
     if (!enabled) return;
@@ -112,7 +116,6 @@ class NotificationScheduler {
     final hour = await NotificationService.streakReminderHour();
     final now = DateTime.now();
     var target = DateTime(now.year, now.month, now.day, hour);
-
     if (target.isBefore(now)) {
       target = target.add(const Duration(days: 1));
     }
@@ -120,7 +123,7 @@ class NotificationScheduler {
     await PushNotificationService.schedule(
       id: _idStreak,
       title: 'حافظ على مواصلتك',
-      body: 'سجّل صلواتك قبل منتصف الليل حتى لا تخسر سلسلتك',
+      body: 'سجّل صلوات اليوم — كل صلاة قربة إلى الله',
       when: target,
       channelId: PushNotificationService.channelStreak,
       payload: 'streak',
@@ -128,9 +131,8 @@ class NotificationScheduler {
   }
 
   // ============================================
-  // ONE-OFF NOTIFICATIONS (immediate)
+  // ONE-OFF
   // ============================================
-
   static Future<void> showBadgeUnlock({
     required String badgeName,
     required String description,
@@ -165,10 +167,8 @@ class NotificationScheduler {
   // ============================================
   // DEBUG
   // ============================================
-
   static Future<List<PendingNotificationRequest>> listPending() =>
       PushNotificationService.pending();
-
   static Future<void> cancelAll() => PushNotificationService.cancelAll();
 
   static Future<void> sendTest() async {

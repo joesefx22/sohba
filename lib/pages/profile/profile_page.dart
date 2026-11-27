@@ -11,6 +11,7 @@ import '../../widgets/glass_scaffold.dart';
 import '../../widgets/ribbon_card.dart';
 import '../admin/admin_dashboard_page.dart';
 import '../admin/admin_lessons_page.dart';
+import '../admin/group_competition_page.dart'; // ✅ جديد
 import '../leaderboard/leaderboard_page.dart';
 import '../ledger/ledger_page.dart';
 import '../qiyam/qiyam_page.dart';
@@ -29,8 +30,9 @@ class ProfilePage extends StatelessWidget {
     final group = context.watch<GroupProvider>();
 
     final profile = auth.profile ?? {};
-    final hasanat = (profile['total_hasanat'] ?? 0) as int;
-    final sayyiat = (profile['total_sayyiat_unrepented'] ?? 0) as int;
+    final hasanat = ((profile['total_hasanat'] ?? 0) as num).toInt();
+    final sayyiat =
+        ((profile['total_sayyiat_unrepented'] ?? 0) as num).toInt();
     final avatarUrl = profile['avatar_url'] as String?;
     final initial = auth.displayName.isNotEmpty
         ? auth.displayName.characters.first
@@ -111,6 +113,14 @@ class ProfilePage extends StatelessWidget {
               Navigator.of(context).push(
                 MaterialPageRoute(
                     builder: (_) => const AdminLessonsPage()),
+              );
+            }),
+            // ✅ جديد
+            _item(Icons.emoji_events, 'منصة أوائل الفرق',
+                const Color(0xFFD4A017), () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                    builder: (_) => const GroupCompetitionPage()),
               );
             }),
           ],

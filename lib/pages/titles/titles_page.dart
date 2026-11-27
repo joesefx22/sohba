@@ -11,7 +11,8 @@ import '../../widgets/glass_scaffold.dart';
 import '../../widgets/ribbon_card.dart';
 
 class TitlesPage extends StatefulWidget {
-  const TitlesPage({super.key});
+  final bool embedded;
+  const TitlesPage({super.key, this.embedded = false});
 
   @override
   State<TitlesPage> createState() => _TitlesPageState();
@@ -31,37 +32,45 @@ class _TitlesPageState extends State<TitlesPage> {
   Widget build(BuildContext context) {
     final p = context.watch<TitleProvider>();
 
+    final content = p.loading
+        ? const Center(
+            child: CircularProgressIndicator(color: AppColors.goldBright),
+          )
+        : ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              if (p.activeTitle != null) ...[
+                _section('لقبك الحالي'),
+                _activeTitleCard(p.activeTitle!),
+                const SizedBox(height: 20),
+              ],
+              if (p.unlockedTitles.isNotEmpty) ...[
+                _section('الألقاب المكتسبة'),
+                ...p.unlockedTitles.map((t) => _titleCard(t, true)),
+                const SizedBox(height: 20),
+              ],
+              if (p.lockedTitles.isNotEmpty) ...[
+                _section('الألقاب المقفلة'),
+                ...p.lockedTitles.map((t) => _titleCard(t, false)),
+              ],
+            ],
+          );
+
+    // ✅ embedded: بدون GlassScaffold/AppBar — للاستخدام داخل تاب
+    if (widget.embedded) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(child: content),
+      );
+    }
+
     return GlassScaffold(
       appBar: AppBar(
         title: const Text('الألقاب'),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
-      body: SafeArea(
-        child: p.loading
-            ? const Center(
-                child: CircularProgressIndicator(color: AppColors.goldBright),
-              )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  if (p.activeTitle != null) ...[
-                    _section('لقبك الحالي'),
-                    _activeTitleCard(p.activeTitle!),
-                    const SizedBox(height: 20),
-                  ],
-                  if (p.unlockedTitles.isNotEmpty) ...[
-                    _section('الألقاب المكتسبة'),
-                    ...p.unlockedTitles.map((t) => _titleCard(t, true)),
-                    const SizedBox(height: 20),
-                  ],
-                  if (p.lockedTitles.isNotEmpty) ...[
-                    _section('الألقاب المقفلة'),
-                    ...p.lockedTitles.map((t) => _titleCard(t, false)),
-                  ],
-                ],
-              ),
-      ),
+      body: SafeArea(child: content),
     );
   }
 
@@ -163,7 +172,8 @@ class _TitlesPageState extends State<TitlesPage> {
             ),
             child: Icon(
               unlocked ? title.iconData : Icons.help_outline,
-              color: unlocked ? AppColors.goldBright : AppColors.textSecondary,
+              color:
+                  unlocked ? AppColors.goldBright : AppColors.textSecondary,
               size: 22,
             ),
           ),
@@ -175,7 +185,8 @@ class _TitlesPageState extends State<TitlesPage> {
                 Text(
                   unlocked ? title.nameAr : 'لقب مقفل',
                   style: TextStyle(
-                    color: unlocked ? AppColors.text : AppColors.textSecondary,
+                    color:
+                        unlocked ? AppColors.text : AppColors.textSecondary,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),

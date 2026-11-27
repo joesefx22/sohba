@@ -7,27 +7,19 @@ enum BadgeCategory { prayer, streak, athkar, special }
 extension BadgeTierX on BadgeTier {
   Color get color {
     switch (this) {
-      case BadgeTier.bronze:
-        return const Color(0xFFB87333);
-      case BadgeTier.silver:
-        return const Color(0xFFB8B8B8);
-      case BadgeTier.gold:
-        return const Color(0xFFD8B65A);
-      case BadgeTier.platinum:
-        return const Color(0xFF6DE7B0);
+      case BadgeTier.bronze: return const Color(0xFFB87333);
+      case BadgeTier.silver: return const Color(0xFFB8B8B8);
+      case BadgeTier.gold: return const Color(0xFFD8B65A);
+      case BadgeTier.platinum: return const Color(0xFF6DE7B0);
     }
   }
 
   String get labelAr {
     switch (this) {
-      case BadgeTier.bronze:
-        return 'برونزي';
-      case BadgeTier.silver:
-        return 'فضي';
-      case BadgeTier.gold:
-        return 'ذهبي';
-      case BadgeTier.platinum:
-        return 'بلاتيني';
+      case BadgeTier.bronze: return 'برونزي';
+      case BadgeTier.silver: return 'فضي';
+      case BadgeTier.gold: return 'ذهبي';
+      case BadgeTier.platinum: return 'بلاتيني';
     }
   }
 }
@@ -35,14 +27,10 @@ extension BadgeTierX on BadgeTier {
 extension BadgeCategoryX on BadgeCategory {
   String get labelAr {
     switch (this) {
-      case BadgeCategory.prayer:
-        return 'الصلاة';
-      case BadgeCategory.streak:
-        return 'المواصلة';
-      case BadgeCategory.athkar:
-        return 'الأذكار';
-      case BadgeCategory.special:
-        return 'خاصة';
+      case BadgeCategory.prayer: return 'الصلاة';
+      case BadgeCategory.streak: return 'المواصلة';
+      case BadgeCategory.athkar: return 'الأذكار';
+      case BadgeCategory.special: return 'خاصة';
     }
   }
 }
@@ -56,22 +44,7 @@ class Badge {
   final BadgeCategory category;
   final String condition;
   final int? targetValue;
-
-  /// Optional compound requirements.
-  ///
-  /// Only populated when [condition] == 'compound'. Consumed by
-  /// [CompoundBadgeEngine.evaluate].
-  ///
-  /// Expected shape (Supabase `badges.requirements` jsonb):
-  /// ```json
-  /// {
-  ///   "all_of": ["isha_congregation", "fajr_congregation", "witr", "shaf"],
-  ///   "min_sunnah_rakat": 12,
-  ///   "has_duha": true
-  /// }
-  /// ```
   final Map<String, dynamic>? requirements;
-
   final int rewardXp;
   final int rewardHasanat;
   final bool isSecret;
@@ -91,8 +64,6 @@ class Badge {
     this.isSecret = false,
   });
 
-  /// True when the badge's unlock logic is delegated to
-  /// [CompoundBadgeEngine] instead of the simple [BadgeContext] comparison.
   bool get isCompound => condition == 'compound' && requirements != null;
 
   IconData get iconData {
@@ -107,6 +78,8 @@ class Badge {
       'star': Icons.star,
       'sparkle': Icons.auto_awesome,
       'wb_sunny': Icons.wb_sunny,
+      'groups': Icons.groups,
+      'trophy': Icons.emoji_events,
     };
     return map[icon] ?? Icons.emoji_events;
   }
@@ -130,11 +103,10 @@ class Badge {
     );
   }
 
-  /// Debug helper.
   @override
   String toString() =>
-      'Badge($id, tier: ${tier.name}, category: ${category.name}, '
-      'condition: $condition, compound: $isCompound)';
+      'Badge($id, tier: ${tier.name}, condition: $condition, '
+      'compound: $isCompound)';
 }
 
 class UserBadge {
@@ -153,12 +125,21 @@ class UserBadge {
 
 /// Context used by the badge engine to evaluate conditions.
 class BadgeContext {
+  // Legacy
   final int fajrCongregationStreak;
   final int allPrayersOnTimeDays;
   final int qiyamStreak;
   final int athkarStreak;
   final int overallStreak;
   final int totalHasanat;
+
+  // New — weekly / monthly windows
+  final int weeklyPrayersCount;
+  final int fajrMosqueDays;
+  final int weeklyJamaahCount;
+  final int weeklyMosqueCount;
+  final int weeklyHasanat;
+  final int monthlyJamaahCount;
 
   const BadgeContext({
     this.fajrCongregationStreak = 0,
@@ -167,24 +148,29 @@ class BadgeContext {
     this.athkarStreak = 0,
     this.overallStreak = 0,
     this.totalHasanat = 0,
+    this.weeklyPrayersCount = 0,
+    this.fajrMosqueDays = 0,
+    this.weeklyJamaahCount = 0,
+    this.weeklyMosqueCount = 0,
+    this.weeklyHasanat = 0,
+    this.monthlyJamaahCount = 0,
   });
 
   int valueFor(String condition) {
     switch (condition) {
-      case 'fajr_congregation_streak':
-        return fajrCongregationStreak;
-      case 'all_prayers_on_time':
-        return allPrayersOnTimeDays;
-      case 'qiyam_streak':
-        return qiyamStreak;
-      case 'athkar_streak':
-        return athkarStreak;
-      case 'overall_streak':
-        return overallStreak;
-      case 'total_hasanat':
-        return totalHasanat;
-      default:
-        return 0;
+      case 'fajr_congregation_streak': return fajrCongregationStreak;
+      case 'all_prayers_on_time': return allPrayersOnTimeDays;
+      case 'qiyam_streak': return qiyamStreak;
+      case 'athkar_streak': return athkarStreak;
+      case 'overall_streak': return overallStreak;
+      case 'total_hasanat': return totalHasanat;
+      case 'weekly_prayers_count': return weeklyPrayersCount;
+      case 'fajr_mosque_days': return fajrMosqueDays;
+      case 'weekly_jamaah_count': return weeklyJamaahCount;
+      case 'weekly_mosque_count': return weeklyMosqueCount;
+      case 'weekly_hasanat': return weeklyHasanat;
+      case 'monthly_jamaah_count': return monthlyJamaahCount;
+      default: return 0;
     }
   }
 }

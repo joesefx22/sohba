@@ -95,17 +95,19 @@ class AdminDashboardPage extends StatelessWidget {
   }
 
   // ============================================
-  // STATS
+  // STATS — بدون إيمان، بنستخدم hasanat و streak
   // ============================================
   Widget _statsCard(GroupProvider group) {
-    final totalIman = group.members.fold<double>(
+    // ✅ بنجمع total_hasanat بدل iman
+    final totalHasanat = group.members.fold<int>(
       0,
-      (s, m) => s + ((m['profiles']?['iman'] ?? 0) as num).toDouble(),
+      (s, m) =>
+          s + (((m['profiles']?['total_hasanat'] ?? 0) as num).toInt()),
     );
-    final avgIman =
-        group.members.isEmpty ? 0 : totalIman / group.members.length;
+    final avgHasanat =
+        group.members.isEmpty ? 0 : totalHasanat / group.members.length;
     final activeStreaks = group.members
-        .where((m) => ((m['profiles']?['current_streak'] ?? 0) as num) > 0)
+        .where((m) => (((m['profiles']?['current_streak'] ?? 0) as num) > 0))
         .length;
 
     return GlassContainer(
@@ -119,16 +121,16 @@ class AdminDashboardPage extends StatelessWidget {
             children: [
               Expanded(
                 child: _stat(
-                  'إجمالي الإيمان',
-                  totalIman.toStringAsFixed(0),
+                  'إجمالي الحسنات',
+                  totalHasanat.toString(),
                   AppColors.gold,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _stat(
-                  'متوسط الإيمان',
-                  avgIman.toStringAsFixed(1),
+                  'متوسط الحسنات',
+                  avgHasanat.toStringAsFixed(0),
                   AppColors.mint,
                 ),
               ),
@@ -181,7 +183,7 @@ class AdminDashboardPage extends StatelessWidget {
   }
 
   // ============================================
-  // MEMBERS LIST
+  // MEMBERS LIST — بدون إيمان
   // ============================================
   Widget _membersList(GroupProvider group) {
     return GlassContainer(
@@ -194,7 +196,7 @@ class AdminDashboardPage extends StatelessWidget {
           ...group.members.map((m) {
             final p = m['profiles'] as Map<String, dynamic>?;
             final name = p?['name'] ?? 'عضو';
-            final iman = ((p?['iman'] ?? 0) as num).toDouble();
+            final streak = ((p?['current_streak'] ?? 0) as num).toInt();
             final role = m['role'] as String?;
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -233,12 +235,20 @@ class AdminDashboardPage extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Text(
-                    iman.toStringAsFixed(1),
-                    style: const TextStyle(
-                      color: AppColors.gold,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  // ✅ بدل iman، بنعرض streak
+                  Row(
+                    children: [
+                      const Icon(Icons.local_fire_department,
+                          size: 14, color: Colors.orange),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$streak',
+                        style: const TextStyle(
+                          color: Colors.orange,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

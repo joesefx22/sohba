@@ -27,6 +27,19 @@ class GroupLeaderboardPage extends StatelessWidget {
       );
     }
 
+    // ✅ ترتيب بالـ current_streak ثم total_hasanat
+    final sorted = List<Map<String, dynamic>>.from(group.members);
+    sorted.sort((a, b) {
+      final ap = a['profiles'] as Map<String, dynamic>?;
+      final bp = b['profiles'] as Map<String, dynamic>?;
+      final aStreak = ((ap?['current_streak'] ?? 0) as num).toInt();
+      final bStreak = ((bp?['current_streak'] ?? 0) as num).toInt();
+      if (aStreak != bStreak) return bStreak.compareTo(aStreak);
+      final aH = ((ap?['total_hasanat'] ?? 0) as num).toInt();
+      final bH = ((bp?['total_hasanat'] ?? 0) as num).toInt();
+      return bH.compareTo(aH);
+    });
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -38,7 +51,6 @@ class GroupLeaderboardPage extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Header
               Row(
                 children: [
                   Expanded(
@@ -60,8 +72,7 @@ class GroupLeaderboardPage extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              // Members leaderboard
-              if (group.members.isEmpty)
+              if (sorted.isEmpty)
                 const Center(
                   child: Padding(
                     padding: EdgeInsets.all(40),
@@ -73,11 +84,11 @@ class GroupLeaderboardPage extends StatelessWidget {
                 )
               else
                 ...List.generate(
-                  group.members.length,
+                  sorted.length,
                   (i) => _memberCard(
                     context,
                     i + 1,
-                    group.members[i],
+                    sorted[i],
                     auth.user!.id,
                   ),
                 ),
@@ -96,8 +107,8 @@ class GroupLeaderboardPage extends StatelessWidget {
   ) {
     final profile = member['profiles'] as Map<String, dynamic>?;
     final name = profile?['name'] ?? 'عضو';
-    final iman = ((profile?['iman'] ?? 0) as num).toDouble();
-    final streak = (profile?['current_streak'] ?? 0) as int;
+    final streak = ((profile?['current_streak'] ?? 0) as num).toInt();
+    final hasanat = ((profile?['total_hasanat'] ?? 0) as num).toInt();
     final userId = member['user_id'] as String?;
     final isMe = userId == currentUserId;
 
@@ -107,7 +118,6 @@ class GroupLeaderboardPage extends StatelessWidget {
       tintColor: isMe ? AppColors.emerald.withAlpha(40) : null,
       child: Row(
         children: [
-          // Rank medal
           Container(
             width: 42,
             height: 42,
@@ -129,8 +139,6 @@ class GroupLeaderboardPage extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-
-          // Name + streak
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,42 +176,51 @@ class GroupLeaderboardPage extends StatelessWidget {
                     ],
                   ],
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     if (streak > 0) ...[
                       const Icon(Icons.local_fire_department,
-                          size: 12, color: Colors.orange),
-                      const SizedBox(width: 2),
+                          size: 14, color: Colors.orange),
+                      const SizedBox(width: 4),
                       Text(
-                        '$streak',
+                        '$streak يوم',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: Colors.orange,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                    ],
+                    ] else
+                      Text(
+                        'لا توجد سلسلة',
+                        style: AppText.caption.copyWith(fontSize: 11),
+                      ),
                   ],
                 ),
               ],
             ),
           ),
-
-          // Iman
+          // ✅ بدل iman، hasanat
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                iman.toStringAsFixed(1),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.gold,
-                ),
+              Row(
+                children: [
+                  const Icon(Icons.auto_awesome,
+                      size: 12, color: AppColors.gold),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$hasanat',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.gold,
+                    ),
+                  ),
+                ],
               ),
-              Text('إيمان', style: AppText.caption),
+              Text('حسنة', style: AppText.caption),
             ],
           ),
         ],

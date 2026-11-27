@@ -1,12 +1,11 @@
 /// Sohba — Application Constants
-/// مبسّط: بدون أذكار، بدون سنن، بدون إيمان. الميداليات باقية.
 class AppConfig {
   AppConfig._();
 
   // App Info
   static const String appName = 'صحبة';
   static const String appTagline = 'رفيقك على طريق الطاعة';
-  static const String appVersion = '0.2.0';
+  static const String appVersion = '0.3.0';
 
   // Location
   static const double defaultLatitude = 30.0444;
@@ -18,12 +17,13 @@ class AppConfig {
   static const String calculationMethod = 'egyptian';
   static const String madhab = 'shafi';
 
-  // Rewards (بدون إيمان — حسنات وسيئات مباشرة)
+  // Rewards
+  static const int hasanatPerMosque = 50;        // ✅ NEW
   static const int hasanatPerCongregation = 27;
   static const int hasanatPerIndividual = 1;
   static const int sayyiatPerMissedPrayer = 200;
 
-  // Himmah (نظام الحماية — زي ما هو)
+  // Himmah
   static const int himmahProtectStreakCost = 1;
   static const int himmahSkipOptionalCost = 2;
   static const Map<int, int> himmahMilestones = {
@@ -43,4 +43,6 @@ class AppConfig {
   static const String tableUserBadges = 'user_badges';
   static const String tableNotifications = 'notifications';
   static const String tableAppVersions = 'app_versions';
+  static const String tableChallenges = 'challenges';
+  static const String tableChallengeGroups = 'challenge_groups';
 }

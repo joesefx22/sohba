@@ -2,10 +2,6 @@ import 'package:sohba/config/app_config.dart';
 import 'package:sohba/models/prayer_log.dart';
 import 'package:sohba/services/adhan_service.dart';
 
-/// ═══════════════════════════════════════════════════════════
-/// Legacy phase/timeline — للتوافق مع prayer_card.dart
-/// (النظام الجديد يستخدم PrayerStatus بدلًا منه، لكن UI القديم لسه)
-/// ═══════════════════════════════════════════════════════════
 enum PrayerPhase {
   beforeAdhan,
   waitingForCongregation,
@@ -34,9 +30,7 @@ class PrayerTimeline {
 
   PrayerPhase phaseAt(DateTime now) {
     if (now.isBefore(adhan)) return PrayerPhase.beforeAdhan;
-    if (now.isBefore(congregationOpen)) {
-      return PrayerPhase.waitingForCongregation;
-    }
+    if (now.isBefore(congregationOpen)) return PrayerPhase.waitingForCongregation;
     if (now.isBefore(congregationClose)) return PrayerPhase.congregationOpen;
     if (now.isBefore(individualClose)) return PrayerPhase.individualOpen;
     if (now.isBefore(qadaClose)) return PrayerPhase.qadaOpen;
@@ -44,24 +38,16 @@ class PrayerTimeline {
   }
 }
 
-/// ═══════════════════════════════════════════════════════════
-/// PrayerEngine — منطق نظام الصلاة المبسّط (الرئيسي)
-/// ═══════════════════════════════════════════════════════════
-/// القواعد:
-/// 1. الصلاة P في اليوم D متاحة من أذان P(D) لحد فجر (D+1).
-/// 2. بعد فجر (D+1) بدون تسجيل → missed (+200 سيئة).
-/// 3. لا نوافذ زمنية، لا قضاء.
 class PrayerEngine {
   PrayerEngine._();
 
-  // Legacy windows — تستخدمها الـ timeline فقط.
   static const int _congOpenDelay = 40;
   static const int _congDuration = 30;
   static const int _individualCloseBuffer = 15;
   static const Duration _qadaWindow = Duration(hours: 24);
 
   // ============================================
-  // النظام الجديد
+  // New system
   // ============================================
 
   static DateTime currentPrayerDay(DateTime now) {
@@ -90,7 +76,8 @@ class PrayerEngine {
       final recorded = logged[p];
       final adhan = times[p]!;
 
-      if (recorded == PrayerStatus.congregation ||
+      if (recorded == PrayerStatus.mosque ||
+          recorded == PrayerStatus.congregation ||
           recorded == PrayerStatus.individual ||
           recorded == PrayerStatus.missed) {
         result[p] = recorded!;
@@ -148,6 +135,8 @@ class PrayerEngine {
 
   static (int, int) rewardsFor(PrayerStatus status) {
     switch (status) {
+      case PrayerStatus.mosque:
+        return (AppConfig.hasanatPerMosque, 0);
       case PrayerStatus.congregation:
         return (AppConfig.hasanatPerCongregation, 0);
       case PrayerStatus.individual:
@@ -159,8 +148,17 @@ class PrayerEngine {
     }
   }
 
+  /// مجموع حسنات يوم كامل (250 كحد أقصى = 5 × 50)
+  static int totalHasanatForDay(Map<PrayerName, PrayerStatus> statuses) {
+    int total = 0;
+    for (final s in statuses.values) {
+      total += s.hasanat;
+    }
+    return total;
+  }
+
   // ============================================
-  // Legacy timeline API
+  // Legacy timeline
   // ============================================
 
   static Map<PrayerName, PrayerTimeline> computeAllTimelines({
@@ -178,8 +176,7 @@ class PrayerEngine {
   }) {
     final date = onDate ?? DateTime.now();
     final adhan = AdhanService.timesForDate(date)[prayer]!;
-    final congregationOpen =
-        adhan.add(const Duration(minutes: _congOpenDelay));
+    final congregationOpen = adhan.add(const Duration(minutes: _congOpenDelay));
     final congregationClose =
         congregationOpen.add(const Duration(minutes: _congDuration));
     final individualClose = _nextAdhan(prayer, date)

@@ -33,7 +33,7 @@ class WorshipTab extends StatelessWidget {
           child: TabBarView(
             children: [
               PrayerPage(),
-              QiyamPage(),
+              QiyamPage(embedded: true), // ✅ التعديل — بدون AppBar مزدوج
             ],
           ),
         ),

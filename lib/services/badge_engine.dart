@@ -1,28 +1,15 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/badge.dart';
-import '../models/athkar.dart';
 import '../models/prayer_log.dart';
 
-/// Computes all streak/metric values that badges depend on.
-///
-/// Given 60 days of prayer logs and today's athkar progress,
-/// produces a [BadgeContext] the BadgeProvider can evaluate.
+/// Computes all metrics that badges depend on.
 class BadgeEngine {
   BadgeEngine._();
 
-  /// Build a [BadgeContext] from the user's recent history.
-  ///
-  /// [prayerLogs] should cover at least the last 60 days,
-  /// ordered descending by date.
-  /// [athkarItemsToday] = all today's items across mandatory categories.
-  /// [athkarProgressToday] = map of itemId → completed.
   static BadgeContext compute({
     required List<PrayerLog> prayerLogs,
-    required List<AthkarItem> athkarItemsToday,
-    required Map<String, bool> athkarProgressToday,
   }) {
-    // Organize logs by date
     final byDate = <DateTime, Map<PrayerName, PrayerLog>>{};
     for (final log in prayerLogs) {
       final day = DateTime(log.date.year, log.date.month, log.date.day);
@@ -34,69 +21,117 @@ class BadgeEngine {
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
 
-    // 1. Fajr congregation streak
+    // ═════════════════════════════════════════════════════════
+    // LEGACY STREAKS
+    // ═════════════════════════════════════════════════════════
     final fajrStreak = _consecutiveStreak(
       sortedDays,
       todayDate,
-      (log) => log.status == PrayerStatus.congregation,
+      (log) => _isJamaahOrMosque(log),
       prayer: PrayerName.fajr,
       byDate: byDate,
     );
 
-    // 2. All 5 prayers on time (congregation OR individual, not qada/missed)
     final allPrayersStreak = _consecutiveStreak(
       sortedDays,
       todayDate,
-      (log) => log.status == PrayerStatus.congregation ||
-          log.status == PrayerStatus.individual,
+      (log) => _isRecorded(log),
       requireAllPrayers: true,
       byDate: byDate,
     );
 
-    // 3. Qiyam al-layl streak — detected by isha congregation
-    //    (a proxy for "woke up for qiyam").
     final qiyamStreak = _consecutiveStreak(
       sortedDays,
       todayDate,
-      (log) => log.status == PrayerStatus.congregation,
+      (log) => _isJamaahOrMosque(log),
       prayer: PrayerName.isha,
       byDate: byDate,
     );
 
-    // 4. Athkar streak — conservative value from today only.
-    final athkarCompleteToday = athkarItemsToday.isNotEmpty &&
-        athkarItemsToday.every((i) => athkarProgressToday[i.id] == true);
-    final athkarStreak = athkarCompleteToday ? 1 : 0;
+    const athkarStreak = 0;
 
-    // 5. Overall streak — any prayer recorded per day
     final overallStreak = _consecutiveStreak(
       sortedDays,
       todayDate,
-      (log) => log.status != PrayerStatus.pending &&
+      (log) =>
+          log.status != PrayerStatus.pending &&
           log.status != PrayerStatus.missed,
       byDate: byDate,
     );
 
-    // 6. Total hasanat
     final totalHasanat =
         prayerLogs.fold<int>(0, (sum, log) => sum + log.hasanat);
 
+    // ═════════════════════════════════════════════════════════
+    // NEW — Weekly / Monthly windows
+    // ═════════════════════════════════════════════════════════
+    final weekStart = todayDate.subtract(const Duration(days: 6));
+    final monthStart = todayDate.subtract(const Duration(days: 29));
+
+    int weeklyPrayersCount = 0; // weekly_prayers_count
+    int weeklyJamaahCount = 0;  // weekly_jamaah_count
+    int weeklyMosqueCount = 0;  // weekly_mosque_count
+    int weeklyHasanat = 0;      // weekly_hasanat
+    int monthlyJamaahCount = 0; // monthly_jamaah_count
+
+    final fajrMosqueDaysSet = <DateTime>{};
+
+    for (final log in prayerLogs) {
+      final logDay = DateTime(log.date.year, log.date.month, log.date.day);
+      final isWithinWeek =
+          !logDay.isBefore(weekStart) && !logDay.isAfter(todayDate);
+      final isWithinMonth =
+          !logDay.isBefore(monthStart) && !logDay.isAfter(todayDate);
+
+      if (isWithinWeek) {
+        if (_isRecorded(log)) weeklyPrayersCount++;
+        if (_isJamaahOrMosque(log)) weeklyJamaahCount++;
+        if (log.status == PrayerStatus.mosque) weeklyMosqueCount++;
+        weeklyHasanat += log.hasanat;
+
+        if (log.prayer == PrayerName.fajr &&
+            log.status == PrayerStatus.mosque) {
+          fajrMosqueDaysSet.add(logDay);
+        }
+      }
+
+      if (isWithinMonth && _isJamaahOrMosque(log)) {
+        monthlyJamaahCount++;
+      }
+    }
+
+    final fajrMosqueDays = fajrMosqueDaysSet.length;
+
     return BadgeContext(
+      // Legacy
       fajrCongregationStreak: fajrStreak,
       allPrayersOnTimeDays: allPrayersStreak,
       qiyamStreak: qiyamStreak,
       athkarStreak: athkarStreak,
       overallStreak: overallStreak,
       totalHasanat: totalHasanat,
+      // New
+      weeklyPrayersCount: weeklyPrayersCount,
+      fajrMosqueDays: fajrMosqueDays,
+      weeklyJamaahCount: weeklyJamaahCount,
+      weeklyMosqueCount: weeklyMosqueCount,
+      weeklyHasanat: weeklyHasanat,
+      monthlyJamaahCount: monthlyJamaahCount,
     );
   }
 
-  /// Count consecutive days from [today] backwards where the
-  /// predicate holds.
-  ///
-  /// - If [requireAllPrayers] is true → ALL 5 prayers must match.
-  /// - Else if [prayer] is provided → only that prayer must match.
-  /// - Else → ANY prayer in the day must match (used for overall streak).
+  // ═══════════════════════════════════════════════════════════
+  // Helpers
+  // ═══════════════════════════════════════════════════════════
+  static bool _isRecorded(PrayerLog log) =>
+      log.status == PrayerStatus.mosque ||
+      log.status == PrayerStatus.congregation ||
+      log.status == PrayerStatus.individual;
+
+  static bool _isJamaahOrMosque(PrayerLog log) =>
+      log.status == PrayerStatus.mosque ||
+      log.status == PrayerStatus.congregation;
+
   static int _consecutiveStreak(
     List<DateTime> sortedDays,
     DateTime today,
@@ -107,7 +142,6 @@ class BadgeEngine {
   }) {
     if (sortedDays.isEmpty) return 0;
 
-    // If today isn't in the list, allow streak to start from yesterday
     final yesterday = today.subtract(const Duration(days: 1));
     final start = sortedDays.first == today ? today : yesterday;
 
@@ -128,7 +162,6 @@ class BadgeEngine {
         final log = dayMap[prayer];
         dayQualifies = log != null && predicate(log);
       } else {
-        // FIX: no specific prayer requested — check if ANY prayer matches
         dayQualifies = dayMap.values.any(predicate);
       }
 
@@ -136,22 +169,24 @@ class BadgeEngine {
 
       streak++;
       cursor = cursor.subtract(const Duration(days: 1));
-
-      // Safety: stop at 400 days
       if (streak > 400) break;
     }
 
     return streak;
   }
 
-  /// Debug helper.
   static void debugLogContext(BadgeContext ctx) {
     debugPrint('BadgeContext:');
     debugPrint('  fajr_congregation_streak: ${ctx.fajrCongregationStreak}');
     debugPrint('  all_prayers_on_time:      ${ctx.allPrayersOnTimeDays}');
     debugPrint('  qiyam_streak:             ${ctx.qiyamStreak}');
-    debugPrint('  athkar_streak:            ${ctx.athkarStreak}');
     debugPrint('  overall_streak:           ${ctx.overallStreak}');
     debugPrint('  total_hasanat:            ${ctx.totalHasanat}');
+    debugPrint('  weekly_prayers_count:     ${ctx.weeklyPrayersCount}');
+    debugPrint('  fajr_mosque_days:         ${ctx.fajrMosqueDays}');
+    debugPrint('  weekly_jamaah_count:      ${ctx.weeklyJamaahCount}');
+    debugPrint('  weekly_mosque_count:      ${ctx.weeklyMosqueCount}');
+    debugPrint('  weekly_hasanat:           ${ctx.weeklyHasanat}');
+    debugPrint('  monthly_jamaah_count:     ${ctx.monthlyJamaahCount}');
   }
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../models/athkar.dart';
 import '../models/badge.dart';
 import '../models/prayer_log.dart';
 import '../repositories/badge_repository.dart';
@@ -33,10 +32,6 @@ class BadgeProvider extends ChangeNotifier {
   List<Badge> byCategory(BadgeCategory category) =>
       _allBadges.where((b) => b.category == category).toList();
 
-  // ============================================
-  // LOAD
-  // ============================================
-
   Future<void> loadForUser(String userId) async {
     try {
       final results = await Future.wait([
@@ -57,28 +52,16 @@ class BadgeProvider extends ChangeNotifier {
     }
   }
 
-  // ============================================
-  // EVALUATE — simple + compound
-  // ============================================
-
   Future<List<Badge>> evaluateAndUnlock({
     required String userId,
     required List<PrayerLog> recentLogs,
-    required List<AthkarItem> athkarItemsToday,
-    required Map<String, bool> athkarCompletedToday,
     Map<String, Map<String, dynamic>> qiyamLogsByDate = const {},
   }) async {
     final unlocked = <Badge>[];
 
-    // 1. Simple conditions (streaks, totals)
-    final ctx = BadgeEngine.compute(
-      prayerLogs: recentLogs,
-      athkarItemsToday: athkarItemsToday,
-      athkarProgressToday: athkarCompletedToday,
-    );
+    final ctx = BadgeEngine.compute(prayerLogs: recentLogs);
     unlocked.addAll(await checkConditions(userId: userId, context: ctx));
 
-    // 2. Compound conditions
     unlocked.addAll(await _evaluateCompound(
       userId: userId,
       recentLogs: recentLogs,

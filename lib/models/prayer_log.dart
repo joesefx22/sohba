@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-/// ═══════════════════════════════════════════════════════════
-/// PrayerStatus — الحالات الجديدة (بدون qada)
-/// ═══════════════════════════════════════════════════════════
-/// - upcoming:     الأذان لسه ما جاش
-/// - pending:      الأذان جه + لسه قابل للتسجيل (لحد فجر اليوم التالي)
-/// - congregation: اتسجلت جماعة (+27 حسنة)
-/// - individual:   اتسجلت فردي (+1 حسنة)
-/// - missed:       انتهى اليوم بدون تسجيل (+200 سيئة)
-enum PrayerStatus { upcoming, pending, congregation, individual, missed }
+/// PrayerStatus — mosque اتضافت (50 حسنة)
+enum PrayerStatus {
+  upcoming,
+  pending,
+  mosque,
+  congregation,
+  individual,
+  missed,
+}
 
 enum PrayerName { fajr, dhuhr, asr, maghrib, isha }
 
@@ -34,6 +34,17 @@ extension PrayerNameX on PrayerName {
       case PrayerName.isha: return Icons.nightlight;
     }
   }
+
+  /// لون الصلاة في الوردة
+  Color get flowerColor {
+    switch (this) {
+      case PrayerName.fajr: return const Color(0xFF6B9BF2);
+      case PrayerName.dhuhr: return const Color(0xFFF2B84B);
+      case PrayerName.asr: return const Color(0xFFEB8B4F);
+      case PrayerName.maghrib: return const Color(0xFFE06D85);
+      case PrayerName.isha: return const Color(0xFF9B7AE0);
+    }
+  }
 }
 
 extension PrayerStatusX on PrayerStatus {
@@ -41,6 +52,7 @@ extension PrayerStatusX on PrayerStatus {
     switch (this) {
       case PrayerStatus.upcoming: return 'لم يأذّن بعد';
       case PrayerStatus.pending: return 'لم تُسجَّل بعد';
+      case PrayerStatus.mosque: return 'مسجد';
       case PrayerStatus.congregation: return 'جماعة';
       case PrayerStatus.individual: return 'منفردًا';
       case PrayerStatus.missed: return 'فائتة';
@@ -51,14 +63,28 @@ extension PrayerStatusX on PrayerStatus {
     switch (this) {
       case PrayerStatus.upcoming: return const Color(0xFF9EAEA7);
       case PrayerStatus.pending: return const Color(0xFFE0A458);
+      case PrayerStatus.mosque: return const Color(0xFF146C43);
       case PrayerStatus.congregation: return const Color(0xFF35C98A);
       case PrayerStatus.individual: return const Color(0xFF5DD6D0);
       case PrayerStatus.missed: return const Color(0xFFD96B6B);
     }
   }
 
+  int get hasanat {
+    switch (this) {
+      case PrayerStatus.mosque: return 50;
+      case PrayerStatus.congregation: return 27;
+      case PrayerStatus.individual: return 1;
+      case PrayerStatus.missed: return 0;
+      default: return 0;
+    }
+  }
+
   bool get isRecorded =>
-      this == PrayerStatus.congregation || this == PrayerStatus.individual;
+      this == PrayerStatus.mosque ||
+      this == PrayerStatus.congregation ||
+      this == PrayerStatus.individual;
+
   bool get isRecordable => this == PrayerStatus.pending;
 }
 
@@ -104,22 +130,34 @@ class PrayerLog {
         'recorded_at': recordedAt?.toIso8601String(),
       };
 
-  factory PrayerLog.fromJson(Map<String, dynamic> j) => PrayerLog(
-        id: j['id'] as String,
-        userId: j['user_id'] as String,
-        date: DateTime.parse(j['date'] as String),
-        prayer: PrayerName.values.byName(j['prayer'] as String),
-        status: PrayerStatus.values.byName(j['status'] as String),
-        hasanat: (j['hasanat'] as num?)?.toInt() ?? 0,
-        sayyiat: (j['sayyiat'] as num?)?.toInt() ?? 0,
-        recordedAt: j['recorded_at'] != null
-            ? DateTime.parse(j['recorded_at'] as String) : null,
-      );
+  factory PrayerLog.fromJson(Map<String, dynamic> j) {
+    final rawStatus = j['status'] as String? ?? 'pending';
+    final statusStr = rawStatus == 'qada' ? 'missed' : rawStatus;
+    return PrayerLog(
+      id: j['id'] as String,
+      userId: j['user_id'] as String,
+      date: DateTime.parse(j['date'] as String),
+      prayer: PrayerName.values.byName(j['prayer'] as String),
+      status: PrayerStatus.values.byName(statusStr),
+      hasanat: (j['hasanat'] as num?)?.toInt() ?? 0,
+      sayyiat: (j['sayyiat'] as num?)?.toInt() ?? 0,
+      recordedAt: j['recorded_at'] != null
+          ? DateTime.parse(j['recorded_at'] as String)
+          : null,
+    );
+  }
 
   PrayerLog copyWith({
-    String? id, String? userId, DateTime? date, PrayerName? prayer,
-    PrayerStatus? status, int? hasanat, int? sayyiat, DateTime? recordedAt,
-  }) => PrayerLog(
+    String? id,
+    String? userId,
+    DateTime? date,
+    PrayerName? prayer,
+    PrayerStatus? status,
+    int? hasanat,
+    int? sayyiat,
+    DateTime? recordedAt,
+  }) =>
+      PrayerLog(
         id: id ?? this.id,
         userId: userId ?? this.userId,
         date: date ?? this.date,

@@ -57,10 +57,6 @@ class StreakProvider extends ChangeNotifier {
     return (_currentStreak - previous) / range;
   }
 
-  // ============================================
-  // STREAK PROTECTION
-  // ============================================
-
   bool get canProtectYesterday {
     if (_currentStreak == 0) return false;
     if (_lastActiveDate == null) return false;
@@ -80,10 +76,7 @@ class StreakProvider extends ChangeNotifier {
     try {
       await Supabase.instance.client.rpc(
         'protect_streak',
-        params: {
-          'p_user_id': userId,
-          'p_date': null,
-        },
+        params: {'p_user_id': userId, 'p_date': null},
       );
       await loadForUser(userId);
       return true;
@@ -92,8 +85,6 @@ class StreakProvider extends ChangeNotifier {
       return false;
     }
   }
-
-  // --- Loading ------------------------------------------------------------
 
   Future<void> loadForUser(String userId) async {
     _loading = true;
@@ -117,8 +108,6 @@ class StreakProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
-
-  // --- Core ---------------------------------------------------------------
 
   Future<int?> recordActivity({required String userId}) async {
     final now = DateTime.now();
@@ -174,20 +163,19 @@ class StreakProvider extends ChangeNotifier {
     return null;
   }
 
-  // --- Helpers ------------------------------------------------------------
-
+  // ═══════════════════════════════════════════════════════════
+  // ✅ mosque يُحسب كصلاة مسجّلة (زي congregation/individual)
+  // ═══════════════════════════════════════════════════════════
   List<DateTime> _deriveActivityDates(List<PrayerLog> logs) {
     final set = <DateTime>{};
     for (final log in logs) {
-      // ✅ النظام الجديد: قضاء اتشال. أي صلاة congregation/individual
-      // بتحسب كيوم نشاط.
-      if (log.status == PrayerStatus.congregation ||
+      if (log.status == PrayerStatus.mosque ||
+          log.status == PrayerStatus.congregation ||
           log.status == PrayerStatus.individual) {
         set.add(DateTime(log.date.year, log.date.month, log.date.day));
       }
     }
-    final list = set.toList()..sort();
-    return list;
+    return set.toList()..sort();
   }
 
   void _recalculate() {

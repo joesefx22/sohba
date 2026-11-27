@@ -1,7 +1,7 @@
 name: sohba
 description: "صحبة — رفيقك على طريق الطاعة"
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ^3.11.0
@@ -12,7 +12,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  # ---------- UI ----------
   cupertino_icons: ^1.0.8
   google_fonts: ^6.2.1
   flutter_animate: ^4.3.0
@@ -23,34 +22,25 @@ dependencies:
   collection: ^1.15.0
   characters: ^1.4.0
 
-  # ---------- State ----------
   provider: ^6.0.5
-
-  # ---------- Backend ----------
   supabase_flutter: ^2.5.0
-
-  # ---------- Prayer times ----------
   adhan: ^2.0.0
-
-  # ---------- Local storage ----------
   shared_preferences: ^2.2.0
-
-  # ---------- Config ----------
   flutter_dotenv: ^5.1.0
 
-  # ---------- Notifications ----------
   flutter_local_notifications: ^17.0.0
   timezone: ^0.9.4
   just_audio: ^0.9.36
 
-  # ---------- Deep links / URLs ----------
   app_links: ^6.3.0
   url_launcher: ^6.3.0
 
-  # ---------- Offline + Updates ----------
   connectivity_plus: ^6.0.5
   package_info_plus: ^8.0.0
   version: ^3.0.2
+
+  # ✅ NEW: home screen widget
+  home_widget: ^0.7.0
 
 dev_dependencies:
   flutter_test:
@@ -64,7 +54,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    # ✅ .env اتشال — القيم في lib/config/env_config.dart
     - assets/icon/
     - assets/audio/
     - assets/images/sohba/
