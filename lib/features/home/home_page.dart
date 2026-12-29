@@ -15,7 +15,6 @@ import 'package:sohba/features/achievements/streak_provider.dart';
 import 'package:sohba/features/achievements/title_provider.dart';
 import 'package:sohba/features/achievements/widgets/badge_detail_sheet.dart';
 import 'package:sohba/features/achievements/widgets/islamic_medal_widget.dart';
-import 'package:sohba/features/achievements/widgets/streak_protection_sheet.dart';
 import 'package:sohba/features/auth/auth_provider.dart';
 import 'package:sohba/features/lessons/daily_lesson_page.dart';
 import 'package:sohba/features/lessons/daily_lesson_provider.dart';
@@ -139,54 +138,18 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-          if (streak.canProtectYesterday)
-            SohbaEntrance(
-              key: const ValueKey('home_protect'),
-              index: 5,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-                child: PressScale(
-                  onTap: () => StreakProtectionSheet.show(context),
-                  child: SohbaCard.accent(
-                    accent: p.warning,
-                    padding: const EdgeInsets.all(15),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.shield_moon_outlined,
-                          color: p.warning,
-                          size: 27,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'فاتك يوم أمس؟ يمكنك حماية سلسلة إنجازك.',
-                            style: AppText.body.copyWith(
-                              color: p.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Icon(Icons.chevron_left, color: p.goldBright),
-                      ],
-                    ),
-                  ),
-                ),
+          SohbaEntrance(
+            key: const ValueKey('home_habits'),
+            index: 5,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+              child: _FocusedStreaksCard(
+                streak: streak,
+                habits: habits,
+                onTap: () => onSwitchTab(3, subTab: 2),
               ),
             ),
-          if (habits.active.isNotEmpty)
-            SohbaEntrance(
-              key: const ValueKey('home_habits'),
-              index: 5,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-                child: _HabitsCard(
-                  habits: habits,
-                  prayer: prayer,
-                  onPrayerTap: () => onSwitchTab(1, subTab: 0),
-                ),
-              ),
-            ),
+          ),
           const SizedBox(height: 14),
           SohbaEntrance(
             key: const ValueKey('home_next_badge'),
@@ -1343,136 +1306,185 @@ class _StreakAchievementCard extends StatelessWidget {
   }
 }
 
-class _HabitsCard extends StatelessWidget {
-  const _HabitsCard({
+class _FocusedStreaksCard extends StatelessWidget {
+  const _FocusedStreaksCard({
+    required this.streak,
     required this.habits,
-    required this.prayer,
-    required this.onPrayerTap,
+    required this.onTap,
   });
 
+  final StreakProvider streak;
   final HabitStreakProvider habits;
-  final PrayerProvider prayer;
-  final VoidCallback onPrayerTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.sohba;
-    final rows = <Widget>[];
+    final allFiveCurrent = streak.allFiveStreak > 0
+        ? streak.allFiveStreak
+        : habits.allFiveStreak.currentStreak;
+    final allFiveLongest =
+        streak.longestAllFiveStreak > habits.allFiveStreak.longestStreak
+            ? streak.longestAllFiveStreak
+            : habits.allFiveStreak.longestStreak;
 
-    final remaining = PrayerName.values
-        .where((pr) => prayer.todayStatuses[pr] == PrayerStatus.pending)
-        .length;
-    if (remaining > 0) {
-      rows.add(_habitRow(
-        context,
-        icon: Icons.mosque_rounded,
-        title: 'صلوات متبقية',
-        progress: '$remaining / 5',
-        completed: false,
-        accent: p.gold,
-        onTap: onPrayerTap,
-      ));
-    }
+    final fajrCurrent = streak.fajrStreak > 0
+        ? streak.fajrStreak
+        : habits.fajrStreak.currentStreak;
+    final fajrLongest =
+        streak.longestFajrStreak > habits.fajrStreak.longestStreak
+            ? streak.longestFajrStreak
+            : habits.fajrStreak.longestStreak;
 
-    for (final h in habits.active.take(3)) {
-      rows.add(_habitRow(
-        context,
-        icon: Icons.local_fire_department,
-        title: h.labelAr,
-        progress: '${h.currentStreak} يوم',
-        completed: true,
-        accent: p.streak,
-      ));
-    }
+    return PressScale(
+      onTap: onTap,
+      child: SohbaCard.accent(
+        accent: p.emerald,
+        borderRadius: 22,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.local_fire_department_rounded,
+                  color: p.streak,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'سلاسل الالتزام',
+                    style: AppText.section.copyWith(
+                      color: p.textPrimary,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_left_rounded,
+                  size: 18,
+                  color: p.textSecondary,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _streakTile(
+                    context: context,
+                    icon: Icons.mosque_rounded,
+                    title: 'الصلوات الخمس',
+                    current: allFiveCurrent,
+                    longest: allFiveLongest,
+                    accent: p.streak,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _streakTile(
+                    context: context,
+                    icon: Icons.wb_twilight_rounded,
+                    title: 'صلاة الفجر',
+                    current: fajrCurrent,
+                    longest: fajrLongest,
+                    accent: p.prayerFajr,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    if (rows.isEmpty) return const SizedBox.shrink();
+  Widget _streakTile({
+    required BuildContext context,
+    required IconData icon,
+    required String title,
+    required int current,
+    required int longest,
+    required Color accent,
+  }) {
+    final p = context.sohba;
+    final active = current > 0;
+    final color = active ? accent : p.textSecondary;
 
-    return SohbaCard.accent(
-      accent: p.emerald,
-      padding: const EdgeInsets.all(16),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.surfaceElevated,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: active ? accent.withValues(alpha: 0.35) : p.border,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                Icons.eco_rounded,
-                color: p.isDark ? p.mint : p.emerald,
-                size: 20,
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, color: color, size: 16),
               ),
               const SizedBox(width: 8),
-              Text(
-                'عادات اليوم',
-                style: AppText.section.copyWith(
-                  color: p.textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(
+                    color: p.textPrimary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          ...rows,
-        ],
-      ),
-    );
-  }
-
-  Widget _habitRow(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String progress,
-    required bool completed,
-    Color? accent,
-    VoidCallback? onTap,
-  }) {
-    final p = context.sohba;
-    final goodColor = p.isDark ? p.mint : p.emerald;
-    final color = completed ? goodColor : (accent ?? p.textSecondary);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child:
-                  Icon(completed ? Icons.check : icon, color: color, size: 16),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: AppText.body.copyWith(
-                  color: p.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              AnimatedNumber(
+                value: current,
+                decimals: 0,
+                style: AppText.numberSmall.copyWith(
+                  color: color,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-            ),
-            Text(
-              progress,
-              style: AppText.caption.copyWith(
-                fontSize: 12,
-                color: completed ? goodColor : p.textSecondary,
-                fontWeight: completed ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-            if (onTap != null) ...[
               const SizedBox(width: 4),
-              Icon(Icons.chevron_left, size: 16, color: p.textSecondary),
+              Text(
+                'يوم',
+                style: AppText.label.copyWith(
+                  color: p.textSecondary,
+                  fontSize: 11,
+                ),
+              ),
             ],
-          ],
-        ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'الأطول: $longest يوم',
+            style: AppText.label.copyWith(
+              color: p.textSecondary,
+              fontSize: 10.5,
+            ),
+          ),
+        ],
       ),
     );
   }

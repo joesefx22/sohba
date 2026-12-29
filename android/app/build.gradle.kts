@@ -1,22 +1,23 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+if (hasReleaseKeystore) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+}
+
 android {
-    // =========================================================================
-    // PLAY STORE RELEASE CHECKLIST (Before public Play Store distribution):
-    // 1. Replace placeholder `applicationId` ("com.example.sohba") below with a
-    //    unique reverse-domain ID (e.g. "com.sohba.app") — Google Play rejects
-    //    the "com.example.*" prefix. Update `namespace` and Kotlin package
-    //    names (MainActivity.kt, SohbaWidgetProvider.kt) to match if renaming.
-    // 2. Configure a release upload keystore via `android/key.properties`
-    //    (keep `key.properties` and `.jks` files OUT of Git) and add a
-    //    `signingConfigs { create("release") { ... } }` block, then switch
-    //    `buildTypes.release.signingConfig` from debug to release.
-    // 3. Build Play Store bundle via: `flutter build appbundle --release`.
-    // =========================================================================
+    // Keep namespace as "com.example.sohba" so Kotlin packages (MainActivity,
+    // SohbaWidgetProvider) and AndroidManifest relative class names stay intact,
+    // while applicationId uses the production package ID "com.sohba.app".
     namespace = "com.example.sohba"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -29,8 +30,7 @@ android {
     }
 
     defaultConfig {
-        // RELEASE CHECKLIST: Change from "com.example.sohba" before Play Store upload.
-        applicationId = "com.example.sohba"
+        applicationId = "com.sohba.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -39,12 +39,39 @@ android {
         multiDexEnabled = true
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                val storeFilePath = keystoreProperties.getProperty("storeFile")
+                    ?: error("Missing 'storeFile' property in android/key.properties")
+                val resolvedStoreFile = file(storeFilePath).let { candidate ->
+                    if (candidate.exists()) candidate else rootProject.file(storeFilePath)
+                }
+                require(resolvedStoreFile.exists()) {
+                    "Release keystore file not found at: ${resolvedStoreFile.absolutePath}"
+                }
+                storeFile = resolvedStoreFile
+                storePassword = keystoreProperties.getProperty("storePassword")
+                    ?: error("Missing 'storePassword' property in android/key.properties")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                    ?: error("Missing 'keyAlias' property in android/key.properties")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                    ?: error("Missing 'keyPassword' property in android/key.properties")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // RELEASE CHECKLIST: Replace with `signingConfigs.getByName("release")`
-            // backed by your Play Store upload keystore (`android/key.properties`)
-            // before publishing. Kept on debug signing for local APK builds.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                logger.warn(
+                    "WARNING: android/key.properties not found - falling back to debug signing for release build. " +
+                        "Local builds remain usable, but CI/production releases require a real keystore."
+                )
+                signingConfig = signingConfigs.getByName("debug")
+            }
             // ✅ تعطيل R8/ShrinkResources — الأسباب الرئيسية لـ "التطبيق بيقفل بعد التثبيت"
             isMinifyEnabled = false
             isShrinkResources = false

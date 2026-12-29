@@ -60,6 +60,7 @@ class SohbaWidgetProvider : HomeWidgetProvider() {
                         "mosque" -> "#1E9B6B"       // SohbaPalette.dark.mosque
                         "congregation" -> "#2CB5A0" // SohbaPalette.dark.congregation
                         "individual" -> "#E5A93C"   // SohbaPalette.dark.individual
+                        "qada" -> "#5FA8C9"         // SohbaPalette.dark.qada
                         "missed" -> "#D96B6B"       // SohbaPalette.dark.missed
                         "pending" -> "#D8B65A"      // SohbaPalette.dark.gold (awaiting record)
                         else -> "#839C93"           // SohbaPalette.dark.upcoming

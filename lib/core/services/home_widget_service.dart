@@ -10,6 +10,8 @@ class HomeWidgetService {
   HomeWidgetService._();
 
   static const _androidProvider = 'SohbaWidgetProvider';
+  static const _qualifiedAndroidProvider =
+      'com.example.sohba.SohbaWidgetProvider';
 
   static Future<void> updateFromLocal(DateTime date) async {
     if (kIsWeb) return;
@@ -51,7 +53,10 @@ class HomeWidgetService {
             (statuses[p] ?? PrayerStatus.upcoming).name,
           ),
       ]);
-      await HomeWidget.updateWidget(androidName: _androidProvider);
+      await HomeWidget.updateWidget(
+        androidName: _androidProvider,
+        qualifiedAndroidName: _qualifiedAndroidProvider,
+      );
     } catch (e) {
       // Home widget is optional — log and move on
       debugPrint('HomeWidgetService.updateFromLocal: $e');

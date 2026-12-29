@@ -16,6 +16,10 @@ import 'package:sohba/core/theme/app_theme.dart';
 import 'package:sohba/core/widgets/error_state.dart';
 import 'package:sohba/core/widgets/glass_scaffold.dart';
 import 'package:sohba/core/widgets/sohba_card.dart';
+import 'package:sohba/features/auth/auth_provider.dart';
+import 'package:sohba/features/sohba/group_provider.dart';
+import 'package:sohba/features/sohba/join_group_page.dart';
+import 'package:sohba/features/sohba/leaderboard_provider.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -108,6 +112,12 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final p = context.sohba;
     final mintAccent = p.isDark ? p.mint : p.emerald;
+    final group = context.watch<GroupProvider>();
+    final groupName = (group.group?['name'] as String?)?.trim() ?? '';
+    final orgName = group.org.name.trim();
+    final groupSubtitle = groupName.isEmpty
+        ? 'الانضمام بكود جديد'
+        : (orgName.isNotEmpty ? '$groupName • $orgName' : groupName);
 
     return GlassScaffold(
       appBar: AppBar(
@@ -126,6 +136,18 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 _section(context, 'المظهر'),
                 _appearanceSelector(context),
+                if (group.hasGroup) ...[
+                  const SizedBox(height: 16),
+                  _section(context, 'الصحبة'),
+                  _tile(
+                    context,
+                    icon: Icons.swap_horiz_rounded,
+                    title: 'تغيير ${group.org.groupSingular}',
+                    subtitle: groupSubtitle,
+                    onTap: _confirmLeaveGroup,
+                    accent: p.warning,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _section(context, 'الموقع'),
                 _tile(
@@ -674,5 +696,52 @@ class _SettingsPageState extends State<SettingsPage> {
       await _reschedule();
       if (mounted) setState(() => _reminderMinutes = choice);
     }
+  }
+
+  Future<void> _confirmLeaveGroup() async {
+    final p = context.sohba;
+    final auth = context.read<AuthProvider>();
+    final group = context.read<GroupProvider>();
+    final leaderboard = context.read<LeaderboardProvider>();
+    final userId = auth.user?.id;
+    if (userId == null) return;
+
+    final singular = group.org.groupSingular;
+    final currentName = (group.group?['name'] as String?)?.trim() ?? singular;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('تغيير $singular؟'),
+        content: Text(
+          'ستغادر «$currentName» وتنتقل لإدخال كود جديد. ستبقى صلواتك وحسناتك ومواصلتك محفوظة بالكامل.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'مغادرة وتغيير',
+              style: TextStyle(color: p.warning, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !mounted) return;
+
+    await group.leaveGroup(userId);
+    leaderboard.clear();
+    await auth.refreshProfile();
+    if (!mounted) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const JoinGroupPage()),
+      (_) => false,
+    );
   }
 }

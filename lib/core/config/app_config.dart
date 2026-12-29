@@ -5,7 +5,7 @@ class AppConfig {
   // App Info
   static const String appName = 'صحبة';
   static const String appTagline = 'رفيقك على طريق الطاعة';
-  static const String appVersion = '0.3.0';
+  static const String appVersion = '1.0.0';
 
   // Location
   static const double defaultLatitude = 30.0444;
@@ -18,17 +18,10 @@ class AppConfig {
   static const String madhab = 'shafi';
 
   // Rewards
-  static const int hasanatPerMosque = 50;        // ✅ NEW
+  static const int hasanatPerMosque = 50;
   static const int hasanatPerCongregation = 27;
   static const int hasanatPerIndividual = 1;
   static const int sayyiatPerMissedPrayer = 200;
-
-  // Himmah
-  static const int himmahProtectStreakCost = 1;
-  static const int himmahSkipOptionalCost = 2;
-  static const Map<int, int> himmahMilestones = {
-    7: 3, 14: 5, 30: 10, 60: 20, 100: 50, 365: 200,
-  };
 
   // Streak Milestones
   static const List<int> streakMilestones = [7, 14, 30, 60, 100, 365];

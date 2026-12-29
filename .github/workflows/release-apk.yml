@@ -1,0 +1,334 @@
+name: Release Signed Android APK
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (e.g. 1.0.1)'
+        required: true
+        type: string
+      release_notes:
+        description: 'Arabic release notes displayed inside the in-app update dialog'
+        required: false
+        default: 'تحسينات عامة وإصلاحات للأداء'
+        type: string
+      force_update:
+        description: 'Require users to update before continuing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-android:
+    name: Build, Publish & Register Android Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies, analyze, and run tests
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Resolve release metadata (version, build number, notes)
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+          INPUT_FORCE_UPDATE: ${{ inputs.force_update }}
+        run: |
+          set -euo pipefail
+
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            RAW_VERSION=$(printf '%s' "${INPUT_VERSION}" | tr -d '[:space:]')
+            VERSION_NAME="${RAW_VERSION#v}"
+            VERSION_NAME="${VERSION_NAME#V}"
+            TAG_NAME="v${VERSION_NAME}"
+            RELEASE_NOTES="${INPUT_RELEASE_NOTES}"
+            if [ -z "$(printf '%s' "${RELEASE_NOTES}" | tr -d '[:space:]')" ]; then
+              RELEASE_NOTES="تحسينات عامة وإصلاحات للأداء"
+            fi
+            if [ "${INPUT_FORCE_UPDATE}" = "true" ]; then
+              FORCE_UPDATE="true"
+            else
+              FORCE_UPDATE="false"
+            fi
+          else
+            TAG_NAME="${REF_NAME}"
+            VERSION_NAME="${TAG_NAME#v}"
+            VERSION_NAME="${VERSION_NAME#V}"
+            FORCE_UPDATE="false"
+
+            # Prefer annotated tag message if present, otherwise fall back to commit subject
+            TAG_MSG=$(git tag -l --format='%(contents)' "${TAG_NAME}" | sed -e 's/[[:space:]]*$//')
+            if [ -n "${TAG_MSG}" ]; then
+              RELEASE_NOTES="${TAG_MSG}"
+            else
+              COMMIT_MSG=$(git log -1 --pretty=%s)
+              RELEASE_NOTES="${COMMIT_MSG:-إصدار جديد من تطبيق صحبة مع تحسينات وإصلاحات}"
+            fi
+
+            if printf '%s' "${RELEASE_NOTES}" | grep -qiE '\[force\]|#force'; then
+              FORCE_UPDATE="true"
+              RELEASE_NOTES=$(printf '%s' "${RELEASE_NOTES}" | sed -E 's/(\[force\]|#force)[[:space:]]*//Ig')
+            fi
+          fi
+
+          if ! printf '%s' "${VERSION_NAME}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid semantic version '${VERSION_NAME}'. Expected format like 1.0.1"
+            exit 1
+          fi
+
+          # Parse base build number from pubspec.yaml (e.g. 1.0.0+10 -> 10)
+          PUBSPEC_LINE=$(grep -E '^version:[[:space:]]*' pubspec.yaml | head -n 1 || true)
+          PUBSPEC_VER=$(printf '%s' "${PUBSPEC_LINE}" | sed -E 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/')
+          PUBSPEC_BUILD=$(printf '%s' "${PUBSPEC_LINE}" | sed -nE 's/^version:[[:space:]]*[^+]+\+([0-9]+).*/\1/p')
+          PUBSPEC_BUILD="${PUBSPEC_BUILD:-10}"
+
+          if [ -n "${PUBSPEC_VER}" ] && [ "${PUBSPEC_VER}" != "${VERSION_NAME}" ]; then
+            echo "::notice::Release tag/version (${VERSION_NAME}) differs from pubspec.yaml (${PUBSPEC_VER}); overriding via --build-name=${VERSION_NAME}."
+          fi
+
+          # Guarantee a monotonically increasing Android versionCode across CI releases
+          RUN_BASED_BUILD=$((10 + RUN_NUMBER))
+          if [ "${PUBSPEC_BUILD}" -gt "${RUN_BASED_BUILD}" ]; then
+            BUILD_NUMBER="${PUBSPEC_BUILD}"
+          else
+            BUILD_NUMBER="${RUN_BASED_BUILD}"
+          fi
+
+          echo "Resolved release: version=${VERSION_NAME}, tag=${TAG_NAME}, build=${BUILD_NUMBER}, force_update=${FORCE_UPDATE}"
+
+          {
+            echo "version_name=${VERSION_NAME}"
+            echo "tag_name=${TAG_NAME}"
+            echo "build_number=${BUILD_NUMBER}"
+            echo "force_update=${FORCE_UPDATE}"
+            echo "release_notes<<__SOHBA_NOTES_EOF__"
+            printf '%s\n' "${RELEASE_NOTES}"
+            echo "__SOHBA_NOTES_EOF__"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Decode Android keystore and write key.properties
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+
+          MISSING=()
+          [ -z "${ANDROID_KEYSTORE_BASE64}" ] && MISSING+=("ANDROID_KEYSTORE_BASE64")
+          [ -z "${KEYSTORE_PASSWORD}" ] && MISSING+=("KEYSTORE_PASSWORD")
+          [ -z "${KEY_PASSWORD}" ] && MISSING+=("KEY_PASSWORD")
+          [ -z "${KEY_ALIAS}" ] && MISSING+=("KEY_ALIAS")
+
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Missing required Android signing secrets: ${MISSING[*]}. Refusing to build or publish an unsigned/debug-signed APK."
+            exit 1
+          fi
+
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 --decode > android/app/upload-keystore.jks
+
+          if [ ! -s android/app/upload-keystore.jks ]; then
+            echo "::error::Decoded android/app/upload-keystore.jks is empty. Check ANDROID_KEYSTORE_BASE64."
+            exit 1
+          fi
+
+          # Validate keystore, password, and alias before starting Gradle build
+          keytool -list \
+            -keystore android/app/upload-keystore.jks \
+            -storepass "${KEYSTORE_PASSWORD}" \
+            -alias "${KEY_ALIAS}" > /dev/null
+
+          escape_prop() {
+            printf '%s' "$1" | sed 's/\\/\\\\/g'
+          }
+
+          {
+            printf 'storePassword=%s\n' "$(escape_prop "${KEYSTORE_PASSWORD}")"
+            printf 'keyPassword=%s\n' "$(escape_prop "${KEY_PASSWORD}")"
+            printf 'keyAlias=%s\n' "$(escape_prop "${KEY_ALIAS}")"
+            printf 'storeFile=%s\n' "upload-keystore.jks"
+          } > android/key.properties
+
+      - name: Build universal signed release APK
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          DART_DEFINES=()
+          if [ -n "${SUPABASE_URL:-}" ]; then
+            DART_DEFINES+=("--dart-define=SUPABASE_URL=${SUPABASE_URL}")
+          fi
+          if [ -n "${SUPABASE_ANON_KEY:-}" ]; then
+            DART_DEFINES+=("--dart-define=SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}")
+          fi
+
+          flutter build apk --release \
+            --build-name="${VERSION_NAME}" \
+            --build-number="${BUILD_NUMBER}" \
+            ${DART_DEFINES[@]+"${DART_DEFINES[@]}"}
+
+          APK_SRC="build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -f "${APK_SRC}" ]; then
+            echo "::error::Expected release APK not found at ${APK_SRC}"
+            exit 1
+          fi
+
+          # Verify the APK is signed with the release certificate (never Android Debug)
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "${APKSIGNER}" ]; then
+            CERT_INFO=$("${APKSIGNER}" verify --print-certs "${APK_SRC}")
+          else
+            CERT_INFO=$(keytool -printcert -jarfile "${APK_SRC}" || true)
+          fi
+          printf '%s\n' "${CERT_INFO}" | grep -iE 'Signer #1 certificate DN|Owner:' || true
+          if printf '%s' "${CERT_INFO}" | grep -qi "CN=Android Debug"; then
+            echo "::error::Refusing to publish APK signed with Android Debug certificate!"
+            exit 1
+          fi
+
+      - name: Prepare versioned APK asset
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          APK_OUT="sohba-v${VERSION_NAME}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "${APK_OUT}"
+          ls -lh "${APK_OUT}"
+          sha256sum "${APK_OUT}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
+          name: صحبة v${{ steps.meta.outputs.version_name }}
+          body: ${{ steps.meta.outputs.release_notes }}
+          files: sohba-v${{ steps.meta.outputs.version_name }}.apk
+          make_latest: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Register release in Supabase public.app_versions
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          RELEASE_NOTES: ${{ steps.meta.outputs.release_notes }}
+          FORCE_UPDATE: ${{ steps.meta.outputs.force_update }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY}" ]; then
+            echo "::error::Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY secret. Cannot register release in public.app_versions."
+            exit 1
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION_NAME}/sohba-v${VERSION_NAME}.apk"
+
+          PAYLOAD=$(jq -n \
+            --arg platform "android" \
+            --arg version "${VERSION_NAME}" \
+            --argjson version_code "${BUILD_NUMBER}" \
+            --arg download_url "${DOWNLOAD_URL}" \
+            --arg release_notes "${RELEASE_NOTES}" \
+            --argjson force_update "${FORCE_UPDATE}" \
+            '{
+              platform: $platform,
+              version: $version,
+              version_code: $version_code,
+              download_url: $download_url,
+              release_notes: $release_notes,
+              force_update: $force_update
+            }')
+
+          # Idempotent upsert: update existing (platform, version) row if re-running a release
+          EXISTING_RESP=$(curl -sS -w '\n%{http_code}' \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            "${BASE_URL}/rest/v1/app_versions?platform=eq.android&version=eq.${VERSION_NAME}&select=id&limit=1")
+          EXISTING_CODE=$(printf '%s' "${EXISTING_RESP}" | tail -n 1)
+          EXISTING_BODY=$(printf '%s' "${EXISTING_RESP}" | sed '$d')
+
+          if [ "${EXISTING_CODE}" -lt 200 ] || [ "${EXISTING_CODE}" -ge 300 ]; then
+            echo "::error::Failed to query public.app_versions (HTTP ${EXISTING_CODE}): ${EXISTING_BODY}"
+            exit 1
+          fi
+
+          EXISTING_ID=$(printf '%s' "${EXISTING_BODY}" | jq -r '.[0].id // empty')
+
+          if [ -n "${EXISTING_ID}" ]; then
+            echo "Updating existing app_versions row id=${EXISTING_ID} for Android v${VERSION_NAME}..."
+            RESP=$(curl -sS -w '\n%{http_code}' -X PATCH \
+              -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: application/json" \
+              -H "Prefer: return=representation" \
+              -d "${PAYLOAD}" \
+              "${BASE_URL}/rest/v1/app_versions?id=eq.${EXISTING_ID}")
+          else
+            echo "Inserting new app_versions row for Android v${VERSION_NAME} (code ${BUILD_NUMBER})..."
+            RESP=$(curl -sS -w '\n%{http_code}' -X POST \
+              -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "Content-Type: application/json" \
+              -H "Prefer: return=representation" \
+              -d "${PAYLOAD}" \
+              "${BASE_URL}/rest/v1/app_versions")
+          fi
+
+          HTTP_CODE=$(printf '%s' "${RESP}" | tail -n 1)
+          RESP_BODY=$(printf '%s' "${RESP}" | sed '$d')
+
+          if [ "${HTTP_CODE}" -lt 200 ] || [ "${HTTP_CODE}" -ge 300 ]; then
+            echo "::error::Failed to publish version to Supabase public.app_versions (HTTP ${HTTP_CODE}): ${RESP_BODY}"
+            exit 1
+          fi
+
+          echo "Successfully registered release in Supabase public.app_versions (HTTP ${HTTP_CODE})."
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f android/app/upload-keystore.jks android/key.properties

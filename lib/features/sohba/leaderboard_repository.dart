@@ -1,36 +1,50 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-class LeaderboardEntry {
+/// Entry returned by `get_group_members_leaderboard(p_group_id)`.
+class GroupMemberLeaderboardEntry {
   final String userId;
-  final String displayName;
+  final String name;
   final String? avatarUrl;
+  final String role;
   final int currentStreak;
+  final int fajrStreak;
+  final int totalHasanat;
   final int weeklyPoints;
   final int rank;
 
-  const LeaderboardEntry({
+  const GroupMemberLeaderboardEntry({
     required this.userId,
-    required this.displayName,
+    required this.name,
     this.avatarUrl,
+    required this.role,
     required this.currentStreak,
+    required this.fajrStreak,
+    required this.totalHasanat,
     required this.weeklyPoints,
     required this.rank,
   });
 
-  factory LeaderboardEntry.fromJson(Map<String, dynamic> j) =>
-      LeaderboardEntry(
+  factory GroupMemberLeaderboardEntry.fromJson(Map<String, dynamic> j) =>
+      GroupMemberLeaderboardEntry(
         userId: j['user_id'] as String,
-        displayName: j['display_name'] as String,
+        name: ((j['name'] as String?)?.trim().isNotEmpty ?? false)
+            ? (j['name'] as String).trim()
+            : 'عضو',
         avatarUrl: j['avatar_url'] as String?,
+        role: (j['role'] as String?) ?? 'member',
         currentStreak: (j['current_streak'] as num?)?.toInt() ?? 0,
+        fajrStreak: (j['fajr_streak'] as num?)?.toInt() ?? 0,
+        totalHasanat: (j['total_hasanat'] as num?)?.toInt() ?? 0,
         weeklyPoints: (j['weekly_points'] as num?)?.toInt() ?? 0,
         rank: (j['rank'] as num?)?.toInt() ?? 0,
       );
 }
 
+/// Entry returned by `get_org_groups_leaderboard(p_start_date, p_end_date, p_org_id)`.
 class GroupLeaderboardEntry {
   final String groupId;
   final String groupName;
+  final String? joinCode;
   final int membersCount;
   final int mosqueCount;
   final int totalPoints;
@@ -40,6 +54,7 @@ class GroupLeaderboardEntry {
   const GroupLeaderboardEntry({
     required this.groupId,
     required this.groupName,
+    this.joinCode,
     required this.membersCount,
     required this.mosqueCount,
     required this.totalPoints,
@@ -50,7 +65,8 @@ class GroupLeaderboardEntry {
   factory GroupLeaderboardEntry.fromJson(Map<String, dynamic> j) =>
       GroupLeaderboardEntry(
         groupId: j['group_id'] as String,
-        groupName: j['group_name'] as String? ?? '',
+        groupName: (j['group_name'] as String?)?.trim() ?? '',
+        joinCode: j['join_code'] as String?,
         membersCount: (j['members_count'] as num?)?.toInt() ?? 0,
         mosqueCount: (j['mosque_count'] as num?)?.toInt() ?? 0,
         totalPoints: (j['total_points'] as num?)?.toInt() ?? 0,
@@ -59,46 +75,60 @@ class GroupLeaderboardEntry {
       );
 }
 
-/// Repository for weekly individual and multi-group leaderboards.
+/// Repository for strictly org-isolated group-member and org-group leaderboards.
 class LeaderboardRepository {
   final SupabaseClient _client;
 
   LeaderboardRepository([SupabaseClient? client])
       : _client = client ?? Supabase.instance.client;
 
-  Future<List<LeaderboardEntry>> getWeekly({int limit = 50}) async {
+  /// Members leaderboard inside a single group (`get_group_members_leaderboard`).
+  Future<List<GroupMemberLeaderboardEntry>> getGroupMembersLeaderboard({
+    String? groupId,
+  }) async {
+    final params = <String, dynamic>{};
+    if (groupId != null && groupId.isNotEmpty) {
+      params['p_group_id'] = groupId;
+    }
+
     final res = await _client.rpc(
-      'get_leaderboard_weekly',
-      params: {'p_limit': limit},
+      'get_group_members_leaderboard',
+      params: params,
     );
     return (res as List)
-        .map((e) => LeaderboardEntry.fromJson(e as Map<String, dynamic>))
+        .map(
+          (e) => GroupMemberLeaderboardEntry.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
         .toList();
   }
 
-  Future<void> setShowInLeaderboard({
-    required String userId,
-    required bool show,
-  }) async {
-    await _client
-        .from('profiles')
-        .update({'show_in_leaderboard': show})
-        .eq('id', userId);
-  }
-
-  Future<List<GroupLeaderboardEntry>> getGroupsLeaderboard({
+  /// Org-isolated inter-group leaderboard ordered by `avg_points`
+  /// (`get_org_groups_leaderboard`).
+  Future<List<GroupLeaderboardEntry>> getOrgGroupsLeaderboard({
     required DateTime startDate,
     required DateTime endDate,
+    String? orgId,
   }) async {
+    final params = <String, dynamic>{
+      'p_start_date': _fmt(startDate),
+      'p_end_date': _fmt(endDate),
+    };
+    if (orgId != null && orgId.isNotEmpty) {
+      params['p_org_id'] = orgId;
+    }
+
     final res = await _client.rpc(
-      'get_groups_leaderboard',
-      params: {
-        'p_start_date': _fmt(startDate),
-        'p_end_date': _fmt(endDate),
-      },
+      'get_org_groups_leaderboard',
+      params: params,
     );
     return (res as List)
-        .map((e) => GroupLeaderboardEntry.fromJson(e as Map<String, dynamic>))
+        .map(
+          (e) => GroupLeaderboardEntry.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
         .toList();
   }
 

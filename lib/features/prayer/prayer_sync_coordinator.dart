@@ -12,6 +12,7 @@ import 'package:sohba/features/achievements/streak_provider.dart';
 import 'package:sohba/features/achievements/title_provider.dart';
 import 'package:sohba/features/achievements/widgets/badge_unlock_animation.dart';
 import 'package:sohba/features/auth/auth_provider.dart';
+import 'package:sohba/features/lock/lock_provider.dart';
 import 'package:sohba/features/prayer/prayer_log.dart';
 import 'package:sohba/features/prayer/prayer_provider.dart';
 import 'package:sohba/features/prayer/widgets/missed_prayer_confirm_sheet.dart';
@@ -70,6 +71,7 @@ class PrayerSyncCoordinator {
   }) async {
     final prayerProvider = context.read<PrayerProvider>();
     final authProvider = context.read<AuthProvider>();
+    final lockProvider = context.read<LockProvider>();
     final streakProvider = context.read<StreakProvider>();
     final habitStreakProvider = context.read<HabitStreakProvider>();
     final badgeProvider = context.read<BadgeProvider>();
@@ -170,11 +172,18 @@ class PrayerSyncCoordinator {
       () => SyncService.instance.flushNow(timeout: const Duration(seconds: 4)),
     );
 
-    // 6) Synchronize profile, streak, habit streaks, and badges.
+    // 6) Synchronize lock state (on missed), profile, streaks, and badges.
     final userId = authProvider.user?.id;
     var unlockedBadges = <Badge>[];
 
     if (userId != null) {
+      if (actualStatus == PrayerStatus.missed) {
+        await _safeCall(
+          'LockProvider.loadFromServer',
+          () => lockProvider.loadFromServer(userId),
+        );
+      }
+
       await Future.wait([
         _safeCall('AuthProvider.refreshProfile', authProvider.refreshProfile),
         _safeCall(
@@ -191,9 +200,7 @@ class PrayerSyncCoordinator {
 
       final totalHasanat =
           ((authProvider.profile?['total_hasanat'] ?? 0) as num).toInt();
-      final habitMap = <String, int>{
-        for (final h in habitStreakProvider.all) h.habitKey: h.currentStreak,
-      };
+      final habitMap = habitStreakProvider.badgeFallbackMap;
 
       if (actualStatus.isRecorded) {
         unlockedBadges = await _evaluateBadges(

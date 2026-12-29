@@ -10,10 +10,6 @@ build/
 .vscode/
 *.iml
 
-# Env
-.env
-.env.local
-
 # Supabase
 supabase/.temp/
 
@@ -21,17 +17,17 @@ supabase/.temp/
 .DS_Store
 Thumbs.db
 
-# Secrets
-*.keystore
-*.jks
+# Android signing secrets
+android/key.properties
 key.properties
+android/app/*.jks
+android/app/*.keystore
+*.jks
+*.keystore
 
-# Secrets
+# Env & local secrets
 env.json
 .env
 .env.local
 *.env
 !.env.example
-.env
-*.env
-

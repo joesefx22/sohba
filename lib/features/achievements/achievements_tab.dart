@@ -7,6 +7,7 @@ import 'package:sohba/core/widgets/sohba_card.dart';
 
 import 'badges_page.dart';
 import 'habit_streak_provider.dart';
+import 'streak_provider.dart';
 import 'titles_page.dart';
 
 class AchievementsTab extends StatefulWidget {
@@ -107,27 +108,32 @@ class _StreaksListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.sohba;
+    final streak = context.watch<StreakProvider>();
     final habits = context.watch<HabitStreakProvider>();
 
-    if (habits.loading) {
+    if (habits.loading && streak.loading) {
       return Center(
         child: CircularProgressIndicator(
           color: p.isDark ? p.mint : p.emerald,
         ),
       );
     }
-    if (habits.all.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text(
-            'ابدأ عادة جديدة وستظهر سلسلتك هنا',
-            style: AppText.body.copyWith(color: p.textSecondary),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
+
+    final allFiveCurrent = streak.allFiveStreak > 0
+        ? streak.allFiveStreak
+        : habits.allFiveStreak.currentStreak;
+    final allFiveLongest = streak.longestAllFiveStreak >
+            habits.allFiveStreak.longestStreak
+        ? streak.longestAllFiveStreak
+        : habits.allFiveStreak.longestStreak;
+
+    final fajrCurrent = streak.fajrStreak > 0
+        ? streak.fajrStreak
+        : habits.fajrStreak.currentStreak;
+    final fajrLongest = streak.longestFajrStreak >
+            habits.fajrStreak.longestStreak
+        ? streak.longestFajrStreak
+        : habits.fajrStreak.longestStreak;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -136,91 +142,204 @@ class _StreaksListView extends StatelessWidget {
           children: [
             Container(
               width: 4,
-              height: 16,
+              height: 18,
               decoration: BoxDecoration(
                 color: p.isDark ? p.gold : p.emerald,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              'السلاسل المتصلة',
-              style: AppText.section.copyWith(
-                fontSize: 15,
-                color: p.isDark ? p.goldBright : p.emerald,
-                fontWeight: FontWeight.w800,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'سلاسل الالتزام',
+                    style: AppText.section.copyWith(
+                      fontSize: 16,
+                      color: p.isDark ? p.goldBright : p.emerald,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'سلسلتان رئيستان لبناء الثبات اليومي على الصلاة',
+                    style: AppText.caption.copyWith(
+                      fontSize: 12,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        _focusedStreakCard(
+          context: context,
+          title: 'سلسلة الصلوات الخمس',
+          subtitle: 'أيام متتالية بإتمام الصلوات الخمس في وقتها',
+          icon: Icons.mosque_rounded,
+          accent: p.streak,
+          current: allFiveCurrent,
+          longest: allFiveLongest,
+        ),
         const SizedBox(height: 12),
-        ...habits.all.map((h) => _streakCard(context, h)),
+        _focusedStreakCard(
+          context: context,
+          title: 'سلسلة صلاة الفجر',
+          subtitle: 'أيام متتالية بأداء صلاة الفجر في وقتها',
+          icon: Icons.wb_twilight_rounded,
+          accent: p.prayerFajr,
+          current: fajrCurrent,
+          longest: fajrLongest,
+        ),
       ],
     );
   }
 
-  Widget _streakCard(BuildContext context, HabitStreak h) {
+  Widget _focusedStreakCard({
+    required BuildContext context,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color accent,
+    required int current,
+    required int longest,
+  }) {
     final p = context.sohba;
-    final active = h.currentStreak > 0;
-    final color = active ? p.streak : p.textSecondary;
+    final active = current > 0;
+    final activeColor = active ? accent : p.textSecondary;
 
-    return SohbaCard.accent(
-      accent: active ? p.streak : p.border,
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      borderRadius: 18,
-      child: Row(
+    return SohbaCard.featured(
+      accent: active ? accent : p.border,
+      showRibbon: false,
+      padding: const EdgeInsets.all(18),
+      borderRadius: 22,
+      child: Column(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: color.withValues(alpha: 0.35)),
-            ),
-            child: Icon(Icons.local_fire_department, color: color, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  h.labelAr,
-                  style: AppText.body.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: p.textPrimary,
+          Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: activeColor.withValues(alpha: p.isDark ? 0.16 : 0.12),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: activeColor.withValues(alpha: 0.38),
                   ),
                 ),
-                Text(
-                  'الأطول: ${h.longestStreak} يوم',
-                  style: AppText.caption.copyWith(
-                    fontSize: 11.5,
-                    color: p.textSecondary,
+                child: Icon(icon, color: activeColor, size: 25),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppText.subtitle.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: AppText.caption.copyWith(
+                        fontSize: 12,
+                        color: p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: p.surfaceElevated,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: p.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_rounded,
+                        color: activeColor,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 6),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$current يوم',
+                            style: AppText.numberSmall.copyWith(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: activeColor,
+                            ),
+                          ),
+                          Text(
+                            'السلسلة الحالية',
+                            style: AppText.label.copyWith(
+                              fontSize: 10.5,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 36,
+                  color: p.border,
+                ),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.emoji_events_rounded,
+                        color: p.gold,
+                        size: 19,
+                      ),
+                      const SizedBox(width: 6),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$longest يوم',
+                            style: AppText.numberSmall.copyWith(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: p.goldBright,
+                            ),
+                          ),
+                          Text(
+                            'أطول سلسلة',
+                            style: AppText.label.copyWith(
+                              fontSize: 10.5,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${h.currentStreak}',
-                style: AppText.numberSmall.copyWith(
-                  fontSize: 22,
-                  color: color,
-                ),
-              ),
-              Text(
-                'يوم',
-                style: AppText.label.copyWith(
-                  fontSize: 10.5,
-                  color: p.textSecondary,
-                ),
-              ),
-            ],
           ),
         ],
       ),

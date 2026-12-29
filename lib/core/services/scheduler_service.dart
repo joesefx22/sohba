@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import 'package:sohba/features/achievements/streak_provider.dart';
 import 'package:sohba/features/prayer/prayer_repository.dart';
-import 'package:sohba/features/profile/himmah_service.dart';
 
 class SchedulerService {
   SchedulerService._();
@@ -17,42 +16,11 @@ class SchedulerService {
       swept = await repo.sweepMissedPrayers(userId: userId);
 
       await streakProvider.loadForUser(userId);
-      final streak = streakProvider.currentStreak;
-      if (streak > 0) {
-        final himmahToday = HimmahService.dailyStreakHimmah(streak);
-        if (himmahToday > 0) {
-          await _awardOncePerDay(
-            userId: userId,
-            amount: himmahToday,
-            reason: 'streak_day',
-            ref: 'day_${DateTime.now().toIso8601String().split('T').first}',
-          );
-        }
-      }
-
       final lost = await streakProvider.checkAndHandleLoss(userId: userId);
       if (lost != null) debugPrint('Streak lost: $lost');
     } catch (e) {
       debugPrint('SchedulerService: $e');
     }
     return swept;
-  }
-
-  static Future<void> _awardOncePerDay({
-    required String userId,
-    required int amount,
-    required String reason,
-    required String ref,
-  }) async {
-    try {
-      await HimmahService.award(
-        userId: userId,
-        amount: amount,
-        reason: reason,
-        referenceId: ref,
-      );
-    } catch (e) {
-      debugPrint('SchedulerService._awardOncePerDay: $e');
-    }
   }
 }

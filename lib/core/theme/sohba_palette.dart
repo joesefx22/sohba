@@ -26,6 +26,7 @@ class SohbaPalette extends ThemeExtension<SohbaPalette> {
     required this.mosque,
     required this.congregation,
     required this.individual,
+    required this.qada,
     required this.missed,
     required this.upcoming,
     required this.pending,
@@ -73,6 +74,7 @@ class SohbaPalette extends ThemeExtension<SohbaPalette> {
   final Color mosque;
   final Color congregation;
   final Color individual;
+  final Color qada;
   final Color missed;
   final Color upcoming;
   final Color pending;
@@ -113,6 +115,7 @@ class SohbaPalette extends ThemeExtension<SohbaPalette> {
     mosque: Color(0xFF1E9B6B),
     congregation: Color(0xFF2CB5A0),
     individual: Color(0xFFE5A93C),
+    qada: Color(0xFF5FA8C9),
     missed: Color(0xFFD96B6B),
     upcoming: Color(0xFF839C93),
     pending: Color(0xFFE5A93C),
@@ -150,6 +153,7 @@ class SohbaPalette extends ThemeExtension<SohbaPalette> {
     mosque: Color(0xFF146C43),
     congregation: Color(0xFF1B8F7E),
     individual: Color(0xFFC98412),
+    qada: Color(0xFF3A7B99),
     missed: Color(0xFFC24D5E),
     upcoming: Color(0xFF7C8F86),
     pending: Color(0xFFC98412),
@@ -286,6 +290,7 @@ class SohbaPalette extends ThemeExtension<SohbaPalette> {
     Color? mosque,
     Color? congregation,
     Color? individual,
+    Color? qada,
     Color? missed,
     Color? upcoming,
     Color? pending,
@@ -323,6 +328,7 @@ class SohbaPalette extends ThemeExtension<SohbaPalette> {
       mosque: mosque ?? this.mosque,
       congregation: congregation ?? this.congregation,
       individual: individual ?? this.individual,
+      qada: qada ?? this.qada,
       missed: missed ?? this.missed,
       upcoming: upcoming ?? this.upcoming,
       pending: pending ?? this.pending,
@@ -368,6 +374,7 @@ class SohbaPalette extends ThemeExtension<SohbaPalette> {
       mosque: Color.lerp(mosque, other.mosque, t)!,
       congregation: Color.lerp(congregation, other.congregation, t)!,
       individual: Color.lerp(individual, other.individual, t)!,
+      qada: Color.lerp(qada, other.qada, t)!,
       missed: Color.lerp(missed, other.missed, t)!,
       upcoming: Color.lerp(upcoming, other.upcoming, t)!,
       pending: Color.lerp(pending, other.pending, t)!,

@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'admin_alert.dart';
-import 'package:sohba/features/auth/auth_provider.dart';
-import 'admin_repository.dart';
 import 'package:sohba/core/theme/app_theme.dart';
 import 'package:sohba/core/widgets/glass_scaffold.dart';
 import 'package:sohba/core/widgets/sohba_card.dart';
+import 'package:sohba/features/auth/auth_provider.dart';
+
+import 'admin_alert.dart';
+import 'admin_repository.dart';
 
 class AdminAlertsPage extends StatefulWidget {
-  final String groupId;
-  const AdminAlertsPage({super.key, required this.groupId});
+  final String? groupId;
+  final String? organizationId;
+
+  const AdminAlertsPage({
+    super.key,
+    this.groupId,
+    this.organizationId,
+  });
 
   @override
   State<AdminAlertsPage> createState() => _AdminAlertsPageState();
@@ -31,7 +38,10 @@ class _AdminAlertsPageState extends State<AdminAlertsPage> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      _alerts = await _repo.getUnresolvedAlerts(widget.groupId);
+      _alerts = await _repo.getUnresolvedAlerts(
+        groupId: widget.groupId,
+        organizationId: widget.organizationId,
+      );
     } catch (e) {
       debugPrint('AdminAlerts.load: $e');
     } finally {

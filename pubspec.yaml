@@ -1,7 +1,7 @@
 name: sohba
 description: "صحبة — رفيقك على طريق الطاعة"
 publish_to: 'none'
-version: 0.3.0+3
+version: 1.0.0+10
 
 environment:
   sdk: ^3.11.0

@@ -187,9 +187,7 @@ class _QiyamGardensPageState extends State<QiyamGardensPage> {
 
     final totalHasanat =
         ((authProvider.profile?['total_hasanat'] ?? 0) as num).toInt();
-    final habitMap = <String, int>{
-      for (final h in habitProvider.all) h.habitKey: h.currentStreak,
-    };
+    final habitMap = habitProvider.badgeFallbackMap;
 
     try {
       if (!evaluateUnlocks) {

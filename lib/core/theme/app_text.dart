@@ -69,7 +69,7 @@ class AppText {
   // NUMBERS / STATS
   // ============================================
 
-  /// Large number (e.g. Hasanat / Himmah hero balance).
+  /// Large number (e.g. Hasanat hero balance).
   static final TextStyle numberLarge = _f(const TextStyle(
     fontSize: 46,
     fontWeight: FontWeight.w800,

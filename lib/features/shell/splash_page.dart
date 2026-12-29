@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'package:sohba/core/config/app_config.dart';
 import 'package:sohba/core/data/local/local_prefs.dart';
+import 'package:sohba/core/data/sync/sync_service.dart';
 import 'package:sohba/features/auth/auth_provider.dart';
 import 'package:sohba/features/achievements/badge_provider.dart';
 import 'package:sohba/features/sohba/challenge_provider.dart';
@@ -172,6 +173,8 @@ class _SplashPageState extends State<SplashPage> {
         groupId: (groupProvider.group?['id'] as String?) ??
             auth.currentGroupId ??
             cachedGroupId,
+        authProvider: auth,
+        lockProvider: lockProvider,
         streakProvider: streakProvider,
         badgeProvider: badgeProvider,
         notificationProvider: notificationProvider,
@@ -225,6 +228,8 @@ class _SplashPageState extends State<SplashPage> {
     required bool online,
     required String userId,
     required String? groupId,
+    required AuthProvider authProvider,
+    required LockProvider lockProvider,
     required StreakProvider streakProvider,
     required BadgeProvider badgeProvider,
     required NotificationProvider notificationProvider,
@@ -240,13 +245,19 @@ class _SplashPageState extends State<SplashPage> {
     if (!online) return;
 
     await Future.wait<void>([
-      _safe(
-        'scheduler',
-        () => SchedulerService.runDailyMaintenance(
+      _safe('scheduler', () async {
+        final swept = await SchedulerService.runDailyMaintenance(
           userId: userId,
           streakProvider: streakProvider,
-        ),
-      ),
+        );
+        if (swept > 0) {
+          await SyncService.instance.flushNow(
+            timeout: const Duration(seconds: 4),
+          );
+          await lockProvider.loadFromServer(userId);
+          await authProvider.refreshProfile();
+        }
+      }),
       _safe('badge', () => badgeProvider.loadForUser(userId)),
       _safe('notification', () => notificationProvider.loadForUser(userId)),
       _safe('titles', () => titleProvider.loadForUser(userId)),

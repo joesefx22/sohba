@@ -981,6 +981,33 @@ class _PrayerPageState extends State<PrayerPage> {
       );
     }
 
+    if (status == PrayerStatus.qada) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: p.qada.withValues(alpha: p.isDark ? 0.14 : 0.10),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: p.qada.withValues(alpha: 0.32)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.task_alt_rounded, size: 18, color: p.qada),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'أُدّيت قضاءً — مُحيت السيئات بالتوبة',
+                style: AppText.caption.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.qada,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (status == PrayerStatus.missed) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -1227,6 +1254,8 @@ class _WeekDayTile extends StatelessWidget {
       color = p.border.withValues(alpha: 0.55);
     } else if (status.isRecorded) {
       color = status.themedColor(p);
+    } else if (status == PrayerStatus.qada) {
+      color = p.qada;
     } else if (status == PrayerStatus.missed) {
       color = p.missed.withValues(alpha: 0.68);
     } else {

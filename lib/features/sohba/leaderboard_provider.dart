@@ -3,42 +3,76 @@ import 'package:flutter/foundation.dart';
 import 'leaderboard_repository.dart';
 
 export 'leaderboard_repository.dart'
-    show LeaderboardEntry, GroupLeaderboardEntry;
+    show GroupMemberLeaderboardEntry, GroupLeaderboardEntry;
 
 class LeaderboardProvider extends ChangeNotifier {
   late final LeaderboardRepository _repo;
-  List<LeaderboardEntry> _entries = [];
-  bool _loading = false;
-  String? _error;
+
+  List<GroupMemberLeaderboardEntry> _memberEntries = [];
+  bool _loadingMembers = false;
+  String? _membersError;
+
+  List<GroupLeaderboardEntry> _orgGroupEntries = [];
+  bool _loadingOrgGroups = false;
+  String? _orgGroupsError;
 
   LeaderboardProvider([LeaderboardRepository? repo]) {
     _repo = repo ?? LeaderboardRepository();
   }
 
-  List<LeaderboardEntry> get entries => List.unmodifiable(_entries);
-  bool get loading => _loading;
-  String? get error => _error;
+  List<GroupMemberLeaderboardEntry> get memberEntries =>
+      List.unmodifiable(_memberEntries);
+  bool get loadingMembers => _loadingMembers;
+  String? get membersError => _membersError;
 
-  Future<void> load() async {
-    _loading = true;
-    _error = null;
+  List<GroupLeaderboardEntry> get orgGroupEntries =>
+      List.unmodifiable(_orgGroupEntries);
+  bool get loadingOrgGroups => _loadingOrgGroups;
+  String? get orgGroupsError => _orgGroupsError;
+
+  Future<void> loadGroupMembers({String? groupId}) async {
+    _loadingMembers = true;
+    _membersError = null;
     notifyListeners();
     try {
-      _entries = await _repo.getWeekly(limit: 50);
+      _memberEntries = await _repo.getGroupMembersLeaderboard(groupId: groupId);
     } catch (e) {
-      _error = e.toString();
-      debugPrint('LeaderboardProvider.load: $e');
+      _membersError = e.toString();
+      debugPrint('LeaderboardProvider.loadGroupMembers: $e');
     } finally {
-      _loading = false;
+      _loadingMembers = false;
       notifyListeners();
     }
   }
 
-  Future<void> setShowInLeaderboard({
-    required String userId,
-    required bool show,
+  Future<void> loadOrgGroups({
+    required DateTime startDate,
+    required DateTime endDate,
+    String? orgId,
   }) async {
-    await _repo.setShowInLeaderboard(userId: userId, show: show);
-    await load();
+    _loadingOrgGroups = true;
+    _orgGroupsError = null;
+    notifyListeners();
+    try {
+      _orgGroupEntries = await _repo.getOrgGroupsLeaderboard(
+        startDate: startDate,
+        endDate: endDate,
+        orgId: orgId,
+      );
+    } catch (e) {
+      _orgGroupsError = e.toString();
+      debugPrint('LeaderboardProvider.loadOrgGroups: $e');
+    } finally {
+      _loadingOrgGroups = false;
+      notifyListeners();
+    }
+  }
+
+  void clear() {
+    _memberEntries = [];
+    _orgGroupEntries = [];
+    _membersError = null;
+    _orgGroupsError = null;
+    notifyListeners();
   }
 }

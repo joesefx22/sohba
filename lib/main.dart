@@ -14,7 +14,6 @@ import 'package:sohba/features/achievements/streak_provider.dart';
 import 'package:sohba/features/lock/lock_provider.dart';
 import 'package:sohba/features/lessons/daily_lesson_provider.dart';
 import 'package:sohba/features/sohba/challenge_provider.dart';
-import 'package:sohba/features/profile/himmah_provider.dart';
 import 'package:sohba/features/achievements/title_provider.dart';
 import 'package:sohba/features/achievements/habit_streak_provider.dart';
 import 'package:sohba/features/profile/ledger_provider.dart';
@@ -102,7 +101,6 @@ class SohbaApp extends StatelessWidget {
           ChangeNotifierProvider(create: (_) => LockProvider()),
           ChangeNotifierProvider(create: (_) => DailyLessonProvider()),
           ChangeNotifierProvider(create: (_) => ChallengeProvider()),
-          ChangeNotifierProvider(create: (_) => HimmahProvider()),
           ChangeNotifierProvider(create: (_) => TitleProvider()),
           ChangeNotifierProvider(create: (_) => HabitStreakProvider()),
           ChangeNotifierProvider(create: (_) => LedgerProvider()),

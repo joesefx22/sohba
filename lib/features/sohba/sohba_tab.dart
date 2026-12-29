@@ -3,12 +3,11 @@ import 'package:provider/provider.dart';
 
 import 'package:sohba/core/theme/app_theme.dart';
 import 'package:sohba/core/widgets/glass_scaffold.dart';
-import 'package:sohba/features/auth/auth_provider.dart';
 
 import 'challenges_page.dart';
 import 'group_competition_page.dart';
 import 'group_leaderboard_page.dart';
-import 'leaderboard_page.dart';
+import 'group_provider.dart';
 
 class SohbaTab extends StatefulWidget {
   const SohbaTab({
@@ -54,44 +53,45 @@ class SohbaTabState extends State<SohbaTab>
   @override
   Widget build(BuildContext context) {
     final p = context.sohba;
-    final auth = context.watch<AuthProvider>();
+    final group = context.watch<GroupProvider>();
+    final org = group.org;
     final activeAccent = p.isDark ? p.gold : p.emerald;
 
     final appBar = AppBar(
-      title: Text(
-        'الصحبة',
-        style: AppText.heading.copyWith(color: p.textPrimary),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'الصحبة',
+            style: AppText.heading.copyWith(color: p.textPrimary),
+          ),
+          if (org.name.isNotEmpty)
+            Text(
+              org.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption.copyWith(
+                color: p.isDark ? p.goldBright : p.emerald,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+        ],
       ),
       backgroundColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      actions: [
-        if (auth.isSystemAdmin)
-          IconButton(
-            tooltip: 'منصة أوائل الفرق',
-            icon: Icon(
-              Icons.emoji_events_outlined,
-              color: p.isDark ? p.goldBright : p.emerald,
-            ),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const GroupCompetitionPage(),
-                ),
-              );
-            },
-          ),
-      ],
       bottom: TabBar(
         controller: _tabController,
         indicatorColor: activeAccent,
         labelColor: p.isDark ? p.goldBright : p.emerald,
         unselectedLabelColor: p.textSecondary,
         dividerColor: p.border,
-        tabs: const [
-          Tab(text: 'مجموعتي'),
-          Tab(text: 'الترتيب'),
-          Tab(text: 'التحديات'),
+        tabs: [
+          Tab(text: org.myGroupLabel),
+          Tab(text: org.groupPlural),
+          const Tab(text: 'التحديات'),
         ],
       ),
     );
@@ -100,7 +100,7 @@ class SohbaTabState extends State<SohbaTab>
       controller: _tabController,
       children: const [
         GroupLeaderboardPage(embedded: true),
-        LeaderboardPage(embedded: true),
+        GroupCompetitionPage(embedded: true),
         ChallengesPage(embedded: true),
       ],
     );

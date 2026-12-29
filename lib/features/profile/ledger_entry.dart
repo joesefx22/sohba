@@ -26,9 +26,11 @@ class LedgerEntry {
   String get sourceLabelAr {
     switch (source) {
       case 'prayer': return 'صلاة';
+      case 'prayer_mosque': return 'مسجد';
       case 'sayyiat': return 'سيئة';
       case 'prayer_congregation': return 'جماعة';
       case 'prayer_individual': return 'منفرد';
+      case 'qada': return 'قضاء';
       case 'sunnah': return 'سنة';
       case 'qiyam': return 'قيام';
       case 'dhikr': return 'ذكر';

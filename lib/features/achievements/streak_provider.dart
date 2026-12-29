@@ -1,9 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:sohba/core/config/app_config.dart';
-import 'package:sohba/features/prayer/prayer_log.dart';
 import 'package:sohba/features/prayer/prayer_repository.dart';
 import 'streak_service.dart';
 
@@ -13,76 +14,54 @@ class StreakMilestone {
   const StreakMilestone(this.value, {this.justReached = false});
 }
 
+/// Manages Sohba's two focused streaks:
+/// 1) All 5 daily prayers streak ([allFiveStreak] / [currentStreak])
+/// 2) Fajr on-time streak ([fajrStreak])
 class StreakProvider extends ChangeNotifier {
-  late final PrayerRepository _prayerRepo;
+  StreakProvider([PrayerRepository? prayerRepo])
+      : _prayerRepo = prayerRepo ?? PrayerRepository();
 
-  int _currentStreak = 0;
-  int _longestStreak = 0;
+  final PrayerRepository _prayerRepo;
+
+  int _allFiveStreak = 0;
+  int _longestAllFiveStreak = 0;
   DateTime? _lastActiveDate;
-  List<DateTime> _activityDates = [];
+
+  int _fajrStreak = 0;
+  int _longestFajrStreak = 0;
+  DateTime? _fajrLastActiveDate;
+
   bool _loading = false;
 
-  StreakProvider() {
-    _prayerRepo = PrayerRepository(Supabase.instance.client);
-  }
-
-  int get currentStreak => _currentStreak;
-  int get longestStreak => _longestStreak;
+  /// Consecutive days completing all 5 daily prayers on time.
+  int get allFiveStreak => _allFiveStreak;
+  int get currentStreak => _allFiveStreak;
+  int get longestAllFiveStreak => _longestAllFiveStreak;
+  int get longestStreak => _longestAllFiveStreak;
   DateTime? get lastActiveDate => _lastActiveDate;
-  List<DateTime> get activityDates => List.unmodifiable(_activityDates);
+
+  /// Consecutive days praying Fajr on time (mosque / congregation / individual).
+  int get fajrStreak => _fajrStreak;
+  int get longestFajrStreak => _longestFajrStreak;
+  DateTime? get fajrLastActiveDate => _fajrLastActiveDate;
+
   bool get loading => _loading;
 
   double get bonusMultiplier =>
-      StreakService.streakBonusMultiplier(_currentStreak);
+      StreakService.streakBonusMultiplier(_allFiveStreak);
 
-  int get bonusPercent => StreakService.streakBonusPercent(_currentStreak);
+  int get bonusPercent => StreakService.streakBonusPercent(_allFiveStreak);
 
-  int? get nextMilestone {
-    for (final m in AppConfig.streakMilestones) {
-      if (_currentStreak < m) return m;
-    }
-    return null;
-  }
+  int? get nextMilestone => StreakService.nextMilestone(_allFiveStreak);
 
-  double get progressToNextMilestone {
-    final next = nextMilestone;
-    if (next == null) return 1.0;
-    int previous = 0;
-    for (final m in AppConfig.streakMilestones) {
-      if (m >= next) break;
-      if (_currentStreak >= m) previous = m;
-    }
-    final range = next - previous;
-    if (range <= 0) return 1.0;
-    return (_currentStreak - previous) / range;
-  }
+  double get progressToNextMilestone =>
+      StreakService.progressToNextMilestone(_allFiveStreak);
 
-  bool get canProtectYesterday {
-    if (_currentStreak == 0) return false;
-    if (_lastActiveDate == null) return false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final yesterday = today.subtract(const Duration(days: 1));
-    final dayBefore = today.subtract(const Duration(days: 2));
-    final last = DateTime(
-      _lastActiveDate!.year,
-      _lastActiveDate!.month,
-      _lastActiveDate!.day,
-    );
-    return last == dayBefore && yesterday != dayBefore;
-  }
-
-  Future<bool> protectYesterday(String userId) async {
+  SupabaseClient? _resolveClient() {
     try {
-      await Supabase.instance.client.rpc(
-        'protect_streak',
-        params: {'p_user_id': userId, 'p_date': null},
-      );
-      await loadForUser(userId);
-      return true;
-    } catch (e) {
-      debugPrint('StreakProvider.protectYesterday: $e');
-      return false;
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -90,17 +69,39 @@ class StreakProvider extends ChangeNotifier {
     _loading = true;
     notifyListeners();
     try {
-      final from = DateTime.now().subtract(const Duration(days: 60));
-      final logs = await _prayerRepo.getLogsInRange(
+      final now = DateTime.now();
+      final from = now.subtract(const Duration(days: 120));
+      final logs = await _prayerRepo.fetchLogsInRangeRemoteFirst(
         userId: userId,
         from: from,
-        to: DateTime.now(),
+        to: now,
       );
 
-      _activityDates = _deriveActivityDates(logs);
-      _recalculate();
-      _lastActiveDate =
-          _activityDates.isNotEmpty ? _activityDates.last : null;
+      final allFive = StreakService.computeAllFiveStreak(logs, now: now);
+      final fajr = StreakService.computeFajrStreak(logs, now: now);
+
+      _allFiveStreak = allFive.current;
+      _longestAllFiveStreak =
+          math.max(_longestAllFiveStreak, allFive.longest);
+      _lastActiveDate = allFive.lastActiveDate;
+
+      _fajrStreak = fajr.current;
+      _longestFajrStreak = math.max(_longestFajrStreak, fajr.longest);
+      _fajrLastActiveDate = fajr.lastActiveDate;
+
+      // Sync with server-authoritative recompute_streak when online to preserve
+      // historical longest streaks beyond the 120-day window.
+      final client = _resolveClient();
+      if (client != null) {
+        try {
+          final res = await client
+              .rpc('recompute_streak', params: {'p_user_id': userId})
+              .timeout(const Duration(seconds: 6));
+          _applyRpcResult(res);
+        } catch (_) {
+          // Offline or pre-028 fallback already computed accurately above.
+        }
+      }
     } catch (e) {
       debugPrint('StreakProvider.loadForUser: $e');
     } finally {
@@ -110,110 +111,107 @@ class StreakProvider extends ChangeNotifier {
   }
 
   Future<int?> recordActivity({required String userId}) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final oldStreak = _allFiveStreak;
 
-    if (_activityDates.isNotEmpty && _activityDates.last == today) {
-      return null;
+    final client = _resolveClient();
+    var syncedFromServer = false;
+
+    if (client != null) {
+      try {
+        final res = await client
+            .rpc('recompute_streak', params: {'p_user_id': userId})
+            .timeout(const Duration(seconds: 6));
+        syncedFromServer = _applyRpcResult(res);
+      } catch (e) {
+        debugPrint('StreakProvider.recordActivity RPC fallback: $e');
+      }
     }
 
-    final oldStreak = _currentStreak;
-
-    try {
-      final res = await Supabase.instance.client.rpc(
-        'recompute_streak',
-        params: {'p_user_id': userId},
+    if (!syncedFromServer) {
+      final now = DateTime.now();
+      final logs = await _prayerRepo.getLogsInRange(
+        userId: userId,
+        from: now.subtract(const Duration(days: 120)),
+        to: now,
       );
-      _currentStreak = (res['streak'] as num).toInt();
-      _longestStreak = (res['longest'] as num).toInt();
-      _activityDates = [..._activityDates, today];
-      _lastActiveDate = now;
-    } catch (e) {
-      debugPrint('StreakProvider.recordActivity: $e');
-      return null;
+      final allFive = StreakService.computeAllFiveStreak(logs, now: now);
+      final fajr = StreakService.computeFajrStreak(logs, now: now);
+      _allFiveStreak = allFive.current;
+      _longestAllFiveStreak =
+          math.max(_longestAllFiveStreak, allFive.longest);
+      _lastActiveDate = allFive.lastActiveDate;
+      _fajrStreak = fajr.current;
+      _longestFajrStreak = math.max(_longestFajrStreak, fajr.longest);
+      _fajrLastActiveDate = fajr.lastActiveDate;
     }
 
     notifyListeners();
 
     for (final m in AppConfig.streakMilestones) {
-      if (oldStreak < m && _currentStreak >= m) return m;
+      if (oldStreak < m && _allFiveStreak >= m) return m;
     }
     return null;
   }
 
   Future<int?> checkAndHandleLoss({required String userId}) async {
-    if (_activityDates.isEmpty) return null;
+    if (_lastActiveDate == null) return null;
 
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final last = _activityDates.last;
+    final last = DateTime(
+      _lastActiveDate!.year,
+      _lastActiveDate!.month,
+      _lastActiveDate!.day,
+    );
     final daysDiff = today.difference(last).inDays;
 
-    if (daysDiff >= 2 && _currentStreak > 0) {
-      final lost = _currentStreak;
-      _currentStreak = 0;
-      try {
-        await Supabase.instance.client
-            .from('profiles')
-            .update({'current_streak': 0}).eq('id', userId);
-      } catch (_) {}
+    if (daysDiff >= 2 && _allFiveStreak > 0) {
+      final lost = _allFiveStreak;
+      _allFiveStreak = 0;
+      final client = _resolveClient();
+      if (client != null) {
+        try {
+          await client.rpc('recompute_streak', params: {'p_user_id': userId});
+        } catch (_) {}
+      }
       notifyListeners();
       return lost;
     }
     return null;
   }
 
-  // ═══════════════════════════════════════════════════════════
-  // ✅ mosque يُحسب كصلاة مسجّلة (زي congregation/individual)
-  // ═══════════════════════════════════════════════════════════
-  List<DateTime> _deriveActivityDates(List<PrayerLog> logs) {
-    final set = <DateTime>{};
-    for (final log in logs) {
-      if (log.status == PrayerStatus.mosque ||
-          log.status == PrayerStatus.congregation ||
-          log.status == PrayerStatus.individual) {
-        set.add(DateTime(log.date.year, log.date.month, log.date.day));
-      }
+  bool _applyRpcResult(dynamic res) {
+    if (res is! Map) return false;
+    final map = Map<String, dynamic>.from(res);
+    final hasNewFormat = map.containsKey('all_five_streak');
+    if (hasNewFormat) {
+      final allFiveCurrent = (map['all_five_streak'] as num?)?.toInt() ?? 0;
+      final allFiveLongest = (map['all_five_longest'] as num?)?.toInt() ?? 0;
+      final fajrCurrent = (map['fajr_streak'] as num?)?.toInt() ?? 0;
+      final fajrLongest = (map['fajr_longest'] as num?)?.toInt() ?? 0;
+
+      _allFiveStreak = allFiveCurrent;
+      _longestAllFiveStreak = math.max(_longestAllFiveStreak, allFiveLongest);
+      _fajrStreak = fajrCurrent;
+      _longestFajrStreak = math.max(_longestFajrStreak, fajrLongest);
+      return true;
     }
-    return set.toList()..sort();
+
+    // Backward-compatible pre-028 response only updates longest floor.
+    final serverLongest = (map['longest'] as num?)?.toInt();
+    if (serverLongest != null) {
+      _longestAllFiveStreak = math.max(_longestAllFiveStreak, serverLongest);
+    }
+    return false;
   }
 
-  void _recalculate() {
-    final normalized = _activityDates
-        .map((d) => DateTime(d.year, d.month, d.day))
-        .toSet()
-        .toList()
-      ..sort();
-
-    if (normalized.isEmpty) {
-      _currentStreak = 0;
-      return;
-    }
-
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final yesterday = today.subtract(const Duration(days: 1));
-
-    if (normalized.last != today && normalized.last != yesterday) {
-      _currentStreak = 0;
-      return;
-    }
-
-    int streak = 1;
-    DateTime expected = normalized.last;
-    for (int i = normalized.length - 2; i >= 0; i--) {
-      final prev = expected.subtract(const Duration(days: 1));
-      if (normalized[i] == prev) {
-        streak++;
-        expected = prev;
-      } else {
-        break;
-      }
-    }
-
-    _currentStreak = streak;
-    if (_currentStreak > _longestStreak) {
-      _longestStreak = _currentStreak;
-    }
+  void clear() {
+    _allFiveStreak = 0;
+    _longestAllFiveStreak = 0;
+    _lastActiveDate = null;
+    _fajrStreak = 0;
+    _longestFajrStreak = 0;
+    _fajrLastActiveDate = null;
+    notifyListeners();
   }
 }

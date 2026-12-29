@@ -79,6 +79,7 @@ class PrayerEngine {
       if (recorded == PrayerStatus.mosque ||
           recorded == PrayerStatus.congregation ||
           recorded == PrayerStatus.individual ||
+          recorded == PrayerStatus.qada ||
           recorded == PrayerStatus.missed) {
         result[p] = recorded!;
       } else if (now.isBefore(adhan)) {
@@ -141,6 +142,8 @@ class PrayerEngine {
         return (AppConfig.hasanatPerCongregation, 0);
       case PrayerStatus.individual:
         return (AppConfig.hasanatPerIndividual, 0);
+      case PrayerStatus.qada:
+        return (0, 0);
       case PrayerStatus.missed:
         return (0, AppConfig.sayyiatPerMissedPrayer);
       default:

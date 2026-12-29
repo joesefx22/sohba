@@ -8,6 +8,8 @@ class LocalPrefs {
   static const _kCachedProfile = 'cached_profile_v1';
   static const _kCachedGroup = 'cached_group_v1';
   static const _kCachedGroupId = 'cached_group_id_v1';
+  static const _kCachedOrganization = 'cached_organization_v1';
+  static const _kCachedIsOrgAdmin = 'cached_is_org_admin_v1';
   static const _kCachedUserId = 'cached_user_id_v1';
   static const _kCachedBadgesCatalog = 'cached_badges_catalog_v1';
   static const _kCachedUserBadges = 'cached_user_badges_v1';
@@ -73,11 +75,11 @@ class LocalPrefs {
       'total_sayyiat_unrepented': profile['total_sayyiat_unrepented'] ?? 0,
       'current_streak': profile['current_streak'] ?? 0,
       'longest_streak': profile['longest_streak'] ?? 0,
-      'show_in_leaderboard': profile['show_in_leaderboard'] ?? true,
       'is_locked': profile['is_locked'] == true,
+      'locked_at': profile['locked_at'],
       'locked_reason': profile['locked_reason'],
       'locked_prayer': profile['locked_prayer'],
-      'himmah': profile['himmah'] ?? 0,
+      'locked_date': profile['locked_date'],
     };
 
     await setJson(_kCachedProfile, basic);
@@ -111,7 +113,9 @@ class LocalPrefs {
       'id': group['id'],
       'name': group['name'],
       'description': group['description'],
-      'invite_code': group['invite_code'],
+      'join_code': group['join_code'] ?? group['invite_code'],
+      'invite_code': group['invite_code'] ?? group['join_code'],
+      'organization_id': group['organization_id'],
       'created_by': group['created_by'],
     };
     await setJson(_kCachedGroup, basic);
@@ -127,6 +131,21 @@ class LocalPrefs {
     await remove(_kCachedGroup);
     await remove(_kCachedGroupId);
   }
+
+  Future<void> saveCachedOrganization(Map<String, dynamic> org) =>
+      setJson(_kCachedOrganization, org);
+
+  Future<Map<String, dynamic>?> getCachedOrganization() =>
+      getJson(_kCachedOrganization);
+
+  Future<void> clearCachedOrganization() => remove(_kCachedOrganization);
+
+  Future<void> saveCachedIsOrgAdmin(bool isOrgAdmin) async {
+    await (await prefs).setBool(_kCachedIsOrgAdmin, isOrgAdmin);
+  }
+
+  Future<bool> getCachedIsOrgAdmin() async =>
+      (await prefs).getBool(_kCachedIsOrgAdmin) ?? false;
 
   Future<String?> getCachedGroupId() => getString(_kCachedGroupId);
 
@@ -195,6 +214,8 @@ class LocalPrefs {
     await remove(_kCachedProfile);
     await remove(_kCachedGroup);
     await remove(_kCachedGroupId);
+    await remove(_kCachedOrganization);
+    await remove(_kCachedIsOrgAdmin);
     await remove(_kCachedUserId);
     await remove(_kCachedUserBadges);
     await remove(_kCachedBadgeContext);

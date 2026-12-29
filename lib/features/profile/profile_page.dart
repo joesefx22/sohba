@@ -10,12 +10,12 @@ import 'package:sohba/features/achievements/streak_provider.dart';
 import 'package:sohba/features/admin/admin_alerts_page.dart';
 import 'package:sohba/features/admin/admin_dashboard_page.dart';
 import 'package:sohba/features/admin/admin_lessons_page.dart';
+import 'package:sohba/features/admin/org_management_page.dart';
 import 'package:sohba/features/auth/auth_provider.dart';
 import 'package:sohba/features/lessons/daily_lesson_page.dart';
-import 'package:sohba/features/sohba/group_competition_page.dart';
 import 'package:sohba/features/sohba/group_provider.dart';
+import 'package:sohba/features/sohba/leaderboard_provider.dart';
 
-import 'himmah_page.dart';
 import 'ledger_page.dart';
 import 'settings_page.dart';
 
@@ -41,13 +41,31 @@ class ProfilePage extends StatelessWidget {
         : 'ص';
     final mintAccent = p.isDark ? p.mint : p.emerald;
     final groupId = (group.group?['id'] as String?) ?? auth.currentGroupId;
+    final orgId = group.managedOrgId ?? group.organization?.id;
+    final groupName = (group.group?['name'] as String?)?.trim();
+    final orgName = group.org.name.trim();
+    final subtitleLabel = [
+      if (groupName != null && groupName.isNotEmpty) groupName,
+      if (orgName.isNotEmpty) orgName,
+    ].join(' • ');
+
+    final isSystemAdmin = auth.isSystemAdmin;
+    final isOrgAdmin = group.isOrgAdmin;
+    final isGroupAdmin = group.isGroupAdmin;
+    final hasAnyAdminRole = isSystemAdmin || isOrgAdmin || isGroupAdmin;
+
+    final roleBadge = isSystemAdmin
+        ? 'مدير النظام'
+        : isOrgAdmin
+            ? 'مشرف الجهة'
+            : 'مشرف ${group.org.groupSingular}';
 
     final body = ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
         _ProfileHero(
           name: auth.displayName,
-          groupName: group.group?['name'] as String?,
+          groupName: subtitleLabel.isEmpty ? null : subtitleLabel,
           avatarUrl: avatarUrl,
           initial: initial,
           hasanat: hasanat,
@@ -73,19 +91,12 @@ class ProfilePage extends StatelessWidget {
         ),
         _item(
           context,
-          Icons.diamond_outlined,
-          'الهمّة',
-          p.gold,
-          () => _push(context, const HimmahPage()),
-        ),
-        _item(
-          context,
           Icons.settings_rounded,
           'الإعدادات',
           mintAccent,
           () => _push(context, const SettingsPage()),
         ),
-        if (auth.isSystemAdmin || group.isGroupAdmin) ...[
+        if (hasAnyAdminRole) ...[
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -101,10 +112,46 @@ class ProfilePage extends StatelessWidget {
                     letterSpacing: 0.6,
                   ),
                 ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.gold.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: p.gold.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    roleBadge,
+                    style: AppText.label.copyWith(
+                      color: p.goldBright,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
           const SizedBox(height: 8),
+          if (isSystemAdmin)
+            _item(
+              context,
+              Icons.apartment_rounded,
+              'إدارة الجهات والفصول',
+              p.gold,
+              () => _push(context, const OrgManagementPage()),
+            )
+          else if (isOrgAdmin)
+            _item(
+              context,
+              Icons.groups_rounded,
+              'إدارة الفصول والفرق',
+              p.gold,
+              () => _push(context, const OrgManagementPage()),
+            ),
           _item(
             context,
             Icons.admin_panel_settings_rounded,
@@ -112,22 +159,7 @@ class ProfilePage extends StatelessWidget {
             p.gold,
             () => _push(context, const AdminDashboardPage()),
           ),
-          _item(
-            context,
-            Icons.notification_important_rounded,
-            'حالات تحتاج متابعة',
-            p.warning,
-            () {
-              if (groupId == null || groupId.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('لست منضمًا إلى مجموعة حاليًا')),
-                );
-                return;
-              }
-              _push(context, AdminAlertsPage(groupId: groupId));
-            },
-          ),
-          if (auth.isSystemAdmin) ...[
+          if (isSystemAdmin || isOrgAdmin)
             _item(
               context,
               Icons.play_lesson_rounded,
@@ -135,14 +167,33 @@ class ProfilePage extends StatelessWidget {
               p.gold,
               () => _push(context, const AdminLessonsPage()),
             ),
-            _item(
-              context,
-              Icons.emoji_events_rounded,
-              'منصة أوائل الفرق',
-              p.gold,
-              () => _push(context, const GroupCompetitionPage()),
-            ),
-          ],
+          _item(
+            context,
+            Icons.notification_important_rounded,
+            'حالات تحتاج متابعة',
+            p.warning,
+            () {
+              if (isSystemAdmin) {
+                _push(context, AdminAlertsPage(organizationId: orgId));
+                return;
+              }
+              if (isOrgAdmin && orgId != null && orgId.isNotEmpty) {
+                _push(context, AdminAlertsPage(organizationId: orgId));
+                return;
+              }
+              if (groupId == null || groupId.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'لست منضمًا إلى ${group.org.groupSingularBare} حاليًا',
+                    ),
+                  ),
+                );
+                return;
+              }
+              _push(context, AdminAlertsPage(groupId: groupId));
+            },
+          ),
         ],
         const SizedBox(height: 8),
         _item(context, Icons.logout_rounded, 'تسجيل الخروج', p.error, () async {
@@ -163,7 +214,11 @@ class ProfilePage extends StatelessWidget {
             ),
           );
           if (confirm == true && context.mounted) {
+            final groupProvider = context.read<GroupProvider>();
+            final leaderboardProvider = context.read<LeaderboardProvider>();
             await auth.signOut();
+            groupProvider.reset();
+            leaderboardProvider.clear();
             if (context.mounted) {
               Navigator.of(context).pushNamedAndRemoveUntil(
                 '/splash',

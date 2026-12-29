@@ -1,61 +1,107 @@
-import 'dart:math';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Repository for group CRUD and membership.
+import 'organization_info.dart';
+
+/// Result returned by [GroupRepository.joinGroupByCode].
+class JoinGroupResult {
+  final Map<String, dynamic> group;
+  final OrganizationInfo? organization;
+
+  const JoinGroupResult({
+    required this.group,
+    this.organization,
+  });
+}
+
+/// Repository for multi-tenant organization & group CRUD and membership.
 class GroupRepository {
   final SupabaseClient _client;
   GroupRepository(this._client);
 
-  static const _alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  /// Join a class / team / group using its 6-character uppercase [code]
+  /// via the server-authoritative `join_group_by_code` RPC.
+  Future<JoinGroupResult> joinGroupByCode(String code) async {
+    final normalized = code.trim().toUpperCase();
+    if (normalized.isEmpty) {
+      throw Exception('يرجى إدخال كود الانضمام');
+    }
 
-  String _generateInviteCode() {
-    final rng = Random.secure();
-    return List.generate(6, (_) => _alphabet[rng.nextInt(_alphabet.length)])
-        .join();
+    final raw = await _client.rpc(
+      'join_group_by_code',
+      params: {'p_code': normalized},
+    );
+
+    if (raw is! Map) {
+      throw Exception('استجابة غير متوقعة من الخادم');
+    }
+    final data = Map<String, dynamic>.from(raw);
+
+    Map<String, dynamic> groupMap;
+    if (data['group'] is Map) {
+      groupMap = Map<String, dynamic>.from(data['group'] as Map);
+    } else {
+      groupMap = {
+        'id': data['group_id'],
+        'name': data['group_name'],
+        'description': data['description'],
+        'join_code': data['join_code'],
+        'invite_code': data['join_code'],
+        'organization_id': data['organization_id'],
+      };
+    }
+
+    OrganizationInfo? org;
+    if (data['organization'] is Map) {
+      org = OrganizationInfo.fromJson(
+        Map<String, dynamic>.from(data['organization'] as Map),
+      );
+    } else if (data['organization_id'] != null) {
+      org = OrganizationInfo(
+        id: data['organization_id'] as String,
+        name: (data['organization_name'] as String?) ?? '',
+        type: (data['organization_type'] as String?) ?? 'general',
+      );
+    }
+
+    return JoinGroupResult(group: groupMap, organization: org);
   }
 
-  /// Create a new group. Creator becomes admin automatically.
+  /// Create a new group inside an organization via `create_group_in_org` RPC
+  /// (Org Admin / System Admin only) and join the creator as group admin.
   Future<Map<String, dynamic>> createGroup({
     required String name,
     required String userId,
     String? description,
+    String? organizationId,
   }) async {
-    // Check name uniqueness (case-insensitive)
-    final existing = await _client
-        .from('groups')
-        .select('id')
-        .ilike('name', name.trim())
-        .maybeSingle();
-    if (existing != null) {
-      throw Exception('اسم المجموعة مستخدم بالفعل');
+    final raw = await _client.rpc(
+      'create_group_in_org',
+      params: {
+        'p_name': name.trim(),
+        'p_description':
+            (description == null || description.trim().isEmpty)
+                ? null
+                : description.trim(),
+        'p_org_id': organizationId,
+      },
+    );
+
+    if (raw is! Map) {
+      throw Exception('فشل إنشاء المجموعة');
     }
+    final group = Map<String, dynamic>.from(raw);
+    final groupId = group['id'] as String;
 
-    // Ensure code is unique (retry up to 5 times)
-    String code = _generateInviteCode();
-    for (int i = 0; i < 5; i++) {
-      final clash = await _client
-          .from('groups')
-          .select('id')
-          .eq('invite_code', code)
-          .maybeSingle();
-      if (clash == null) break;
-      code = _generateInviteCode();
-    }
+    // Leave previous memberships so user belongs cleanly to one group
+    await _client
+        .from('group_members')
+        .delete()
+        .eq('user_id', userId)
+        .neq('group_id', groupId);
 
-    final group = await _client
-        .from('groups')
-        .insert({
-          'name': name.trim(),
-          'invite_code': code,
-          'description': description,
-          'created_by': userId,
-        })
-        .select()
-        .single();
-
-    // Add creator as admin
-    await _client.from('group_members').insert({
-      'group_id': group['id'],
+    // Add creator as admin of the new group
+    await _client.from('group_members').upsert({
+      'group_id': groupId,
       'user_id': userId,
       'role': 'admin',
     });
@@ -63,98 +109,36 @@ class GroupRepository {
     // Point profile to this group
     await _client
         .from('profiles')
-        .update({'current_group_id': group['id']})
+        .update({'current_group_id': groupId})
         .eq('id', userId);
 
     return group;
   }
 
-  /// Admin: create a group only (no auto-join, no member row).
-  ///
-  /// ملاحظة: جدول `groups` يشترط `invite_code NOT NULL UNIQUE`، وسياسة RLS
-  /// تفرض `auth.uid() = created_by`. لذلك نولّد الكود تلقائيًا ونمرر userId.
+  /// Admin: create a group inside an organization without joining it.
   Future<Map<String, dynamic>> adminCreateGroup({
     required String name,
-    required String userId,
     String? description,
+    String? organizationId,
   }) async {
-    // Check duplicate name
-    final existing = await _client
-        .from('groups')
-        .select('id')
-        .ilike('name', name.trim())
-        .maybeSingle();
-
-    if (existing != null) {
-      throw Exception('المجموعة موجودة مسبقاً');
+    final raw = await _client.rpc(
+      'create_group_in_org',
+      params: {
+        'p_name': name.trim(),
+        'p_description':
+            (description == null || description.trim().isEmpty)
+                ? null
+                : description.trim(),
+        'p_org_id': organizationId,
+      },
+    );
+    if (raw is! Map) {
+      throw Exception('فشل إنشاء المجموعة');
     }
-
-    // Generate a unique invite code (still needed by schema)
-    String code = _generateInviteCode();
-    for (int i = 0; i < 5; i++) {
-      final clash = await _client
-          .from('groups')
-          .select('id')
-          .eq('invite_code', code)
-          .maybeSingle();
-      if (clash == null) break;
-      code = _generateInviteCode();
-    }
-
-    final response = await _client
-        .from('groups')
-        .insert({
-          'name': name.trim(),
-          'description': description,
-          'invite_code': code,
-          'created_by': userId,
-        })
-        .select()
-        .single();
-
-    return response;
+    return Map<String, dynamic>.from(raw);
   }
 
-  /// Join a group by name only (no invite code required).
-  Future<Map<String, dynamic>> joinGroup({
-    required String name,
-    required String userId,
-  }) async {
-    final group = await _client
-        .from('groups')
-        .select()
-        .ilike('name', name.trim())
-        .maybeSingle();
-
-    if (group == null) {
-      throw Exception('المجموعة غير موجودة');
-    }
-
-    // التحقق مما إذا كان عضواً مسبقاً
-    final existing = await _client
-        .from('group_members')
-        .select()
-        .eq('group_id', group['id'])
-        .eq('user_id', userId)
-        .maybeSingle();
-
-    if (existing == null) {
-      await _client.from('group_members').insert({
-        'group_id': group['id'],
-        'user_id': userId,
-        'role': 'member',
-      });
-    }
-
-    await _client
-        .from('profiles')
-        .update({'current_group_id': group['id']})
-        .eq('id', userId);
-
-    return group;
-  }
-
-  /// Get the current group of a user (with metadata).
+  /// Get the current group of a user (with metadata including join_code & org).
   Future<Map<String, dynamic>?> getMyGroup(String userId) async {
     final profile = await _client
         .from('profiles')
@@ -173,6 +157,47 @@ class GroupRepository {
     return group;
   }
 
+  /// Fetch an organization by ID.
+  Future<OrganizationInfo?> getOrganizationById(String orgId) async {
+    if (orgId.isEmpty) return null;
+    final res = await _client
+        .from('organizations')
+        .select('id, name, type')
+        .eq('id', orgId)
+        .maybeSingle();
+    if (res == null) return null;
+    return OrganizationInfo.fromJson(res);
+  }
+
+  /// Fetch all organization IDs where [userId] is an organization admin.
+  Future<List<String>> getAdminOrganizationIds(String userId) async {
+    final res = await _client
+        .from('organization_admins')
+        .select('organization_id')
+        .eq('user_id', userId)
+        .order('created_at', ascending: true);
+
+    return (res as List)
+        .map((e) => (e as Map<String, dynamic>)['organization_id'] as String?)
+        .whereType<String>()
+        .toList();
+  }
+
+  /// Check whether [userId] is an admin of [orgId].
+  Future<bool> isOrgAdmin({
+    required String userId,
+    required String orgId,
+  }) async {
+    if (orgId.isEmpty) return false;
+    final res = await _client
+        .from('organization_admins')
+        .select('organization_id')
+        .eq('user_id', userId)
+        .eq('organization_id', orgId)
+        .maybeSingle();
+    return res != null;
+  }
+
   /// All members of a group with profile info.
   Future<List<Map<String, dynamic>>> getGroupMembers(String groupId) async {
     final res = await _client
@@ -185,7 +210,6 @@ class GroupRepository {
         ''')
         .eq('group_id', groupId);
 
-    // Sort by iman desc
     final list = (res as List).cast<Map<String, dynamic>>();
     list.sort((a, b) {
       final aIman = (a['profiles']?['iman'] ?? 0) as num;
@@ -204,7 +228,7 @@ class GroupRepository {
         .map((rows) => rows.cast<Map<String, dynamic>>());
   }
 
-  /// Leave a group.
+  /// Leave a group cleanly so the user can rejoin another class/team by code.
   Future<void> leaveGroup({
     required String groupId,
     required String userId,

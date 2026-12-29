@@ -599,6 +599,17 @@ class _PetalVisual {
           borderColor: palette.border,
           borderWidth: 1.15,
         );
+      case PrayerStatus.qada:
+        return _PetalVisual(
+          scale: 0.78,
+          fillOpacity: palette.isDark ? 0.36 : 0.30,
+          glow: 0.0,
+          mosqueStar: 0.0,
+          pendingPulseWeight: 0.0,
+          fillColor: palette.qada,
+          borderColor: palette.qada.withValues(alpha: 0.85),
+          borderWidth: 1.3,
+        );
       case PrayerStatus.missed:
         return _PetalVisual(
           scale: 0.75,
@@ -967,9 +978,11 @@ class _PrayerFlowerPainter extends CustomPainter {
         ? palette.goldBright
         : status == PrayerStatus.missed
             ? palette.missed
-            : isActive
-                ? palette.textPrimary
-                : palette.textSecondary;
+            : status == PrayerStatus.qada
+                ? palette.qada
+                : isActive
+                    ? palette.textPrimary
+                    : palette.textSecondary;
 
     final tp = TextPainter(
       text: TextSpan(

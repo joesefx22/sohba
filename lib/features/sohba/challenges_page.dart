@@ -21,13 +21,25 @@ class ChallengesPage extends StatefulWidget {
 }
 
 class _ChallengesPageState extends State<ChallengesPage> {
+  String? _loadedGroupId;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final gid = context.read<GroupProvider>().group?['id'] as String?;
-      if (gid != null) context.read<ChallengeProvider>().loadForGroup(gid);
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncIfNeeded());
+  }
+
+  void _syncIfNeeded() {
+    if (!mounted) return;
+    final group = context.read<GroupProvider>();
+    final gid = group.group?['id'] as String?;
+    if (gid != null && gid.isNotEmpty && gid != _loadedGroupId) {
+      _loadedGroupId = gid;
+      context.read<ChallengeProvider>().loadForGroup(
+            gid,
+            organizationId: group.organization?.id,
+          );
+    }
   }
 
   @override
@@ -36,10 +48,18 @@ class _ChallengesPageState extends State<ChallengesPage> {
     final p = context.watch<ChallengeProvider>();
     final auth = context.watch<AuthProvider>();
     final group = context.watch<GroupProvider>();
+    final org = group.org;
     final userId = auth.user?.id;
     final groupId = group.group?['id'] as String?;
-    final canCreate = auth.isSystemAdmin || group.isGroupAdmin;
-    final canFinalize = auth.isSystemAdmin;
+    final orgId = group.organization?.id;
+
+    if (groupId != null && groupId.isNotEmpty && groupId != _loadedGroupId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncIfNeeded());
+    }
+
+    final canCreateMultiGroup = auth.isSystemAdmin || group.isOrgAdmin;
+    final canCreate = canCreateMultiGroup || group.isGroupAdmin;
+    final canFinalize = auth.isSystemAdmin || group.isOrgAdmin;
 
     final body = p.loading
         ? Center(
@@ -52,7 +72,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
             backgroundColor: palette.sheetSurface,
             onRefresh: () async {
               if (groupId != null) {
-                await p.loadForGroup(groupId);
+                await p.loadForGroup(groupId, organizationId: orgId);
               }
             },
             child: p.challenges.isEmpty
@@ -70,7 +90,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                           onPressed: () => _showCreate(
                             context,
                             userId: userId,
-                            isSystemAdmin: auth.isSystemAdmin,
+                            canCreateMultiGroup: canCreateMultiGroup,
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -79,7 +99,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                         padding: const EdgeInsets.symmetric(vertical: 48),
                         child: Center(
                           child: Text(
-                            'لا توجد تحديات — ابدأ واحدًا مع إخوانك',
+                            'لا توجد تحديات حالياً في ${org.name.isNotEmpty ? org.name : org.myGroupLabel}',
                             textAlign: TextAlign.center,
                             style: AppText.body.copyWith(
                               color: palette.textSecondary,
@@ -103,7 +123,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                           onPressed: () => _showCreate(
                             context,
                             userId: userId,
-                            isSystemAdmin: auth.isSystemAdmin,
+                            canCreateMultiGroup: canCreateMultiGroup,
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -132,7 +152,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                                       ),
                                     ),
                                   ),
-                                  if (canFinalize)
+                                  if (canFinalize && !c.isFinished)
                                     IconButton(
                                       icon: Icon(
                                         Icons.flag_circle_outlined,
@@ -151,6 +171,44 @@ class _ChallengesPageState extends State<ChallengesPage> {
                                   color: palette.textSecondary,
                                 ),
                               ),
+                              if (c.isFinished &&
+                                  (c.winnerName ?? '').isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: palette.gold.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color:
+                                          palette.gold.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.emoji_events_rounded,
+                                        size: 16,
+                                        color: palette.goldBright,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          'الفائز: ${c.winnerName}',
+                                          style: AppText.caption.copyWith(
+                                            color: palette.goldBright,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 12),
                               if (mine != null) ...[
                                 ClipRRect(
@@ -181,12 +239,13 @@ class _ChallengesPageState extends State<ChallengesPage> {
                                         : FontWeight.w500,
                                   ),
                                 ),
-                              ] else if (userId != null)
+                              ] else if (userId != null && !c.isFinished)
                                 OutlinedButton(
                                   onPressed: () => p.join(
                                     challengeId: c.id,
                                     userId: userId,
-                                    groupId: c.groupId,
+                                    groupId: groupId ?? c.groupId,
+                                    organizationId: orgId,
                                   ),
                                   child: const Text('انضمام'),
                                 ),
@@ -212,7 +271,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
               onPressed: () => _showCreate(
                 context,
                 userId: userId,
-                isSystemAdmin: auth.isSystemAdmin,
+                canCreateMultiGroup: canCreateMultiGroup,
               ),
             ),
         ],
@@ -223,12 +282,15 @@ class _ChallengesPageState extends State<ChallengesPage> {
 
   Future<void> _finalize(BuildContext context, String challengeId) async {
     final p = context.sohba;
+    final group = context.read<GroupProvider>();
+    final org = group.org;
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('إنهاء التحدي؟'),
-        content: const Text(
-          'سيتم تحديد الفريق الفائز وإرسال إشعار لكل الأعضاء.',
+        content: Text(
+          'سيتم تحديد ${org.groupSingular} الفائز وإرسال إشعار لكل الأعضاء.',
         ),
         actions: [
           TextButton(
@@ -244,13 +306,14 @@ class _ChallengesPageState extends State<ChallengesPage> {
     );
     if (confirm != true || !context.mounted) return;
 
-    final gid = context.read<GroupProvider>().group?['id'] as String?;
+    final gid = group.group?['id'] as String?;
     if (gid == null) return;
 
     try {
       final winner = await context.read<ChallengeProvider>().finalize(
             challengeId: challengeId,
             groupId: gid,
+            organizationId: group.organization?.id,
           );
       if (!context.mounted) return;
       AppSnackbar.success(context, 'الفائز: $winner');
@@ -263,15 +326,17 @@ class _ChallengesPageState extends State<ChallengesPage> {
   Future<void> _showCreate(
     BuildContext context, {
     required String userId,
-    required bool isSystemAdmin,
+    required bool canCreateMultiGroup,
   }) async {
-    final group = context.read<GroupProvider>().group;
+    final groupProvider = context.read<GroupProvider>();
+    final group = groupProvider.group;
     final groupId = group?['id'] as String?;
+    final orgId = groupProvider.organization?.id ?? groupProvider.managedOrgId;
     if (groupId == null) return;
 
     final challengeProvider = context.read<ChallengeProvider>();
-    final allGroups = isSystemAdmin
-        ? await challengeProvider.loadAvailableGroups()
+    final orgGroups = canCreateMultiGroup
+        ? await challengeProvider.loadAvailableGroups(organizationId: orgId)
         : const <Map<String, dynamic>>[];
 
     if (!context.mounted) return;
@@ -282,8 +347,10 @@ class _ChallengesPageState extends State<ChallengesPage> {
       builder: (_) => _CreateChallengeSheet(
         userId: userId,
         currentGroupId: groupId,
-        isSystemAdmin: isSystemAdmin,
-        allGroups: allGroups,
+        organizationId: orgId,
+        org: groupProvider.org,
+        canCreateMultiGroup: canCreateMultiGroup,
+        orgGroups: orgGroups,
       ),
     );
   }
@@ -292,14 +359,18 @@ class _ChallengesPageState extends State<ChallengesPage> {
 class _CreateChallengeSheet extends StatefulWidget {
   final String userId;
   final String currentGroupId;
-  final bool isSystemAdmin;
-  final List<Map<String, dynamic>> allGroups;
+  final String? organizationId;
+  final OrganizationInfo org;
+  final bool canCreateMultiGroup;
+  final List<Map<String, dynamic>> orgGroups;
 
   const _CreateChallengeSheet({
     required this.userId,
     required this.currentGroupId,
-    required this.isSystemAdmin,
-    required this.allGroups,
+    required this.organizationId,
+    required this.org,
+    required this.canCreateMultiGroup,
+    required this.orgGroups,
   });
 
   @override
@@ -329,16 +400,17 @@ class _CreateChallengeSheetState extends State<_CreateChallengeSheet> {
   Future<void> _submit() async {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) return;
-    if (widget.isSystemAdmin && _selectedIds.isEmpty) return;
+    if (widget.canCreateMultiGroup && _selectedIds.isEmpty) return;
 
     setState(() => _submitting = true);
     try {
       final provider = context.read<ChallengeProvider>();
-      if (widget.isSystemAdmin) {
+      if (widget.canCreateMultiGroup) {
         final dailyTime =
             '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
         await provider.createMultiGroup(
           groupId: widget.currentGroupId,
+          organizationId: widget.organizationId,
           title: title,
           type: _type,
           dailyTime: dailyTime,
@@ -348,6 +420,7 @@ class _CreateChallengeSheetState extends State<_CreateChallengeSheet> {
       } else {
         await provider.create(
           groupId: widget.currentGroupId,
+          organizationId: widget.organizationId,
           userId: widget.userId,
           title: title,
           type: _type,
@@ -414,7 +487,7 @@ class _CreateChallengeSheetState extends State<_CreateChallengeSheet> {
               onChanged: (v) => setState(() => _type = v ?? 'fajr_streak'),
             ),
             const SizedBox(height: 16),
-            if (widget.isSystemAdmin)
+            if (widget.canCreateMultiGroup)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
@@ -463,17 +536,17 @@ class _CreateChallengeSheetState extends State<_CreateChallengeSheet> {
                 ),
               ],
             ),
-            if (widget.isSystemAdmin && widget.allGroups.isNotEmpty) ...[
+            if (widget.canCreateMultiGroup && widget.orgGroups.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                'الفرق المشاركة:',
+                '${widget.org.groupPlural} المشاركة:',
                 style: AppText.body.copyWith(
                   color: p.textPrimary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
-              ...widget.allGroups.map(
+              ...widget.orgGroups.map(
                 (g) => CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(

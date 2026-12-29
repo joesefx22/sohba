@@ -418,6 +418,7 @@ class PrayerProvider extends ChangeNotifier {
         if (s == PrayerStatus.mosque ||
             s == PrayerStatus.congregation ||
             s == PrayerStatus.individual ||
+            s == PrayerStatus.qada ||
             s == PrayerStatus.missed) {
           continue;
         }
