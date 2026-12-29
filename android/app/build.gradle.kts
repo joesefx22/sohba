@@ -5,6 +5,18 @@ plugins {
 }
 
 android {
+    // =========================================================================
+    // PLAY STORE RELEASE CHECKLIST (Before public Play Store distribution):
+    // 1. Replace placeholder `applicationId` ("com.example.sohba") below with a
+    //    unique reverse-domain ID (e.g. "com.sohba.app") — Google Play rejects
+    //    the "com.example.*" prefix. Update `namespace` and Kotlin package
+    //    names (MainActivity.kt, SohbaWidgetProvider.kt) to match if renaming.
+    // 2. Configure a release upload keystore via `android/key.properties`
+    //    (keep `key.properties` and `.jks` files OUT of Git) and add a
+    //    `signingConfigs { create("release") { ... } }` block, then switch
+    //    `buildTypes.release.signingConfig` from debug to release.
+    // 3. Build Play Store bundle via: `flutter build appbundle --release`.
+    // =========================================================================
     namespace = "com.example.sohba"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -17,6 +29,7 @@ android {
     }
 
     defaultConfig {
+        // RELEASE CHECKLIST: Change from "com.example.sohba" before Play Store upload.
         applicationId = "com.example.sohba"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
@@ -28,6 +41,9 @@ android {
 
     buildTypes {
         release {
+            // RELEASE CHECKLIST: Replace with `signingConfigs.getByName("release")`
+            // backed by your Play Store upload keystore (`android/key.properties`)
+            // before publishing. Kept on debug signing for local APK builds.
             signingConfig = signingConfigs.getByName("debug")
             // ✅ تعطيل R8/ShrinkResources — الأسباب الرئيسية لـ "التطبيق بيقفل بعد التثبيت"
             isMinifyEnabled = false

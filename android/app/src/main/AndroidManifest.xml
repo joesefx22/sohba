@@ -1,3 +1,12 @@
+<!--
+  PLAY STORE RELEASE CHECKLIST (Before public Play Store distribution):
+  1. Ensure `applicationId` in `android/app/build.gradle.kts` is updated from
+     `com.example.sohba` to your production package ID (and update `.MainActivity` /
+     `.SohbaWidgetProvider` package references if renaming the Kotlin package).
+  2. Configure a release upload keystore in `build.gradle.kts` (do not ship debug-signed).
+  3. Complete Play Console declarations for SCHEDULE_EXACT_ALARM,
+     USE_FULL_SCREEN_INTENT (Adhan reminders), and location permissions.
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET"/>
