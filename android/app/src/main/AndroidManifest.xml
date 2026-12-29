@@ -15,6 +15,16 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 
+        <!-- ✅ تعطيل Impeller — أهم سطر لمنع الخروج الفوري -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
+
+        <!-- ✅ احتياطي: تعطيل Vulkan لو الـ device بيدعمه لكن بيفشل -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableVulkan"
+            android:value="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -48,7 +58,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- ✅ home_widget -->
+        <!-- home_widget -->
         <receiver
             android:name=".SohbaWidgetProvider"
             android:exported="true">

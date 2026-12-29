@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -35,6 +37,8 @@ class SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<SplashPage> {
+  bool _routed = false;
+
   @override
   void initState() {
     super.initState();
@@ -42,6 +46,9 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _route() async {
+    if (_routed) return;
+    _routed = true;
+
     final auth = context.read<AuthProvider>();
     final streakProvider = context.read<StreakProvider>();
     final groupProvider = context.read<GroupProvider>();
@@ -54,16 +61,32 @@ class _SplashPageState extends State<SplashPage> {
     final titleProvider = context.read<TitleProvider>();
     final habitsProvider = context.read<HabitStreakProvider>();
 
-    // ✅ فحص التحديث
-    final update = await UpdateService.check();
-    if (mounted && update != null) {
-      await showUpdateDialog(context, update);
-      if (update.force) return;
+    // 1) فحص التحديث — محمي
+    try {
+      final update = await UpdateService.check()
+          .timeout(const Duration(seconds: 5));
+      if (mounted && update != null) {
+        await showUpdateDialog(context, update);
+        if (update.force) return;
+      }
+    } catch (e) {
+      debugPrint('SplashPage UpdateService error: $e');
     }
 
-    final loc = await LocationService.current();
-    AdhanService.setLocation(loc.lat, loc.lng);
+    // 2) الموقع — مع fallback للقيم الافتراضية
+    try {
+      final loc = await LocationService.current()
+          .timeout(const Duration(seconds: 10));
+      AdhanService.setLocation(loc.lat, loc.lng);
+    } catch (e) {
+      debugPrint('SplashPage LocationService error: $e — using defaults');
+      AdhanService.setLocation(
+        AppConfig.defaultLatitude,
+        AppConfig.defaultLongitude,
+      );
+    }
 
+    // 3) انتظار AuthProvider (بحد أقصى ثانيتين)
     for (int i = 0; i < 20 && auth.status == AuthStatus.unknown; i++) {
       await Future.delayed(const Duration(milliseconds: 100));
     }
@@ -76,7 +99,7 @@ class _SplashPageState extends State<SplashPage> {
 
     final userId = auth.user!.id;
 
-    // ✅ طلب إذن الإشعارات تلقائيًا (مرة واحدة فقط)
+    // 4) طلب إذن الإشعارات — مرة واحدة (محمي بالكامل)
     try {
       final asked = await LocalPrefs.instance.getString('notif_perm_asked');
       if (asked != '1') {
@@ -84,63 +107,88 @@ class _SplashPageState extends State<SplashPage> {
         await LocalPrefs.instance.setString('notif_perm_asked', '1');
       }
     } catch (e) {
-      debugPrint('auto permission: $e');
+      debugPrint('SplashPage auto permission: $e');
     }
 
+    // 5) SchedulerService — محمي
     try {
       await SchedulerService.runDailyMaintenance(
         userId: userId,
         streakProvider: streakProvider,
       );
     } catch (e) {
-      debugPrint('SchedulerService error: $e');
+      debugPrint('SplashPage SchedulerService error: $e');
     }
 
     if (!mounted) return;
 
-    await Future.wait([
-      groupProvider.loadForUser(userId),
-      prayerProvider.load(),
-      badgeProvider.loadForUser(userId),
-      streakProvider.loadForUser(userId),
-      notificationProvider.loadForUser(userId),
-      auth.refreshProfile(),
-      titleProvider.loadForUser(userId),
-      habitsProvider.loadForUser(userId),
+    // 6) التحميلات المتوازية — كل واحدة محمية على حدة
+    await Future.wait<void>([
+      _safe('group', () => groupProvider.loadForUser(userId)),
+      _safe('prayer', prayerProvider.load),
+      _safe('badge', () => badgeProvider.loadForUser(userId)),
+      _safe('streak', () => streakProvider.loadForUser(userId)),
+      _safe('notification', () => notificationProvider.loadForUser(userId)),
+      _safe('refreshProfile', auth.refreshProfile),
+      _safe('titles', () => titleProvider.loadForUser(userId)),
+      _safe('habits', () => habitsProvider.loadForUser(userId)),
     ]);
 
     if (!mounted) return;
 
-    await lockProvider.loadFromServer(userId);
+    // 7) Lock state — محمي
+    await _safe('lock', () => lockProvider.loadFromServer(userId));
 
+    // 8) تحقق نهائي من وجود profile — لو لسه null، صفحة اتصال
     if (auth.profile == null) {
-      try {
-        await auth.refreshProfile();
-      } catch (_) {}
+      await _safe('refreshProfile2', auth.refreshProfile);
       if (auth.profile == null) {
         _go(const _ConnectionErrorPage());
         return;
       }
     }
 
-    await titleProvider.syncFromBadges(userId, badgeProvider.unlockedIds);
+    // 9) مزامنة المسميات — محمي
+    await _safe(
+      'syncTitles',
+      () => titleProvider.syncFromBadges(userId, badgeProvider.unlockedIds),
+    );
 
-    await lessonProvider.loadForUser(userId);
+    // 10) الدرس اليومي — محمي
+    await _safe('lessons', () => lessonProvider.loadForUser(userId));
+
+    // 11) التحديات (لو فيه مجموعة) — محمي
     final g = groupProvider.group;
-    if (g != null) await challengeProvider.loadForGroup(g['id'] as String);
+    if (g != null) {
+      await _safe(
+        'challenge',
+        () => challengeProvider.loadForGroup(g['id'] as String),
+      );
+    }
 
     if (!mounted) return;
 
+    // 12) الجدولة الخلفية — آمنة مسبقاً بـ catchError
     AdhanScheduler.init().catchError((e) => debugPrint('Adhan err: $e'));
     NotificationScheduler.rescheduleAll()
         .catchError((e) => debugPrint('Notif err: $e'));
 
+    // 13) انتقل للصفحة المناسبة
     _go(groupProvider.hasGroup
         ? const MainShellPage()
         : const JoinGroupPage());
   }
 
+  Future<void> _safe(String label, Future<void> Function() task) async {
+    try {
+      await task();
+    } catch (e, s) {
+      debugPrint('SplashPage $label error: $e\n$s');
+    }
+  }
+
   void _go(Widget page) {
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => page),
     );
@@ -155,18 +203,26 @@ class _SplashPageState extends State<SplashPage> {
             children: [
               const Icon(Icons.mosque, size: 92, color: AppColors.gold),
               const SizedBox(height: 28),
-              Text(AppConfig.appName,
-                  style: AppText.heading.copyWith(
-                    fontSize: 52, color: AppColors.gold, letterSpacing: 2,
-                  )),
+              Text(
+                AppConfig.appName,
+                style: AppText.heading.copyWith(
+                  fontSize: 52,
+                  color: AppColors.gold,
+                  letterSpacing: 2,
+                ),
+              ),
               const SizedBox(height: 10),
-              Text(AppConfig.appTagline,
-                  style: AppText.caption.copyWith(fontSize: 15)),
+              Text(
+                AppConfig.appTagline,
+                style: AppText.caption.copyWith(fontSize: 15),
+              ),
               const SizedBox(height: 60),
               const SizedBox(
-                width: 36, height: 36,
+                width: 36,
+                height: 36,
                 child: CircularProgressIndicator(
-                  strokeWidth: 2.5, color: AppColors.emerald,
+                  strokeWidth: 2.5,
+                  color: AppColors.emerald,
                 ),
               ),
             ],
@@ -177,6 +233,7 @@ class _SplashPageState extends State<SplashPage> {
 
 class _ConnectionErrorPage extends StatelessWidget {
   const _ConnectionErrorPage();
+
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: AppColors.background,
@@ -188,16 +245,22 @@ class _ConnectionErrorPage extends StatelessWidget {
               children: [
                 const Icon(Icons.cloud_off, size: 64, color: AppColors.warning),
                 const SizedBox(height: 16),
-                Text('تعذّر الاتصال',
-                    style: AppText.heading.copyWith(fontSize: 22)),
+                Text(
+                  'تعذّر الاتصال',
+                  style: AppText.heading.copyWith(fontSize: 22),
+                ),
                 const SizedBox(height: 8),
-                Text('تحقق من اتصالك بالإنترنت وحاول مرة أخرى',
-                    textAlign: TextAlign.center, style: AppText.caption),
+                Text(
+                  'تحقق من اتصالك بالإنترنت وحاول مرة أخرى',
+                  textAlign: TextAlign.center,
+                  style: AppText.caption,
+                ),
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: () =>
                       Navigator.of(context).pushNamedAndRemoveUntil(
-                    '/splash', (_) => false,
+                    '/splash',
+                    (_) => false,
                   ),
                   child: const Text('إعادة المحاولة'),
                 ),

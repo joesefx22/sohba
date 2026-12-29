@@ -10,7 +10,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        // ✅ مطلوب لـ flutter_local_notifications (Java 8+ APIs على Android < 8)
+        // مطلوب لـ flutter_local_notifications (Java 8+ APIs على Android < 8)
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -23,15 +23,24 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // ✅ احترازي — يمنع مشاكل dex limit في التطبيقات الكبيرة
         multiDexEnabled = true
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // ✅ تعطيل R8/ShrinkResources — الأسباب الرئيسية لـ "التطبيق بيقفل بعد التثبيت"
+            isMinifyEnabled = false
+            isShrinkResources = false
+            // للتأكد من عدم حذف أي كلاس من المكتبات
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
@@ -46,7 +55,6 @@ flutter {
     source = "../.."
 }
 
-// ✅ مطلوب لـ flutter_local_notifications
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

@@ -36,20 +36,41 @@ Future<void> main() async {
     return;
   }
 
-  await Supabase.initialize(
-    url: EnvConfig.supabaseUrl,
-    // ignore: deprecated_member_use
-    anonKey: EnvConfig.supabaseAnonKey,
-  );
+  // 1) Supabase — حرجة
+  try {
+    await Supabase.initialize(
+      url: EnvConfig.supabaseUrl,
+      // ignore: deprecated_member_use
+      anonKey: EnvConfig.supabaseAnonKey,
+    );
+  } catch (e, s) {
+    debugPrint('❌ Supabase.initialize failed: $e\n$s');
+    runApp(const _ConfigErrorApp());
+    return;
+  }
 
-  await PushNotificationService.init(
-    onTap: (payload) => debugPrint('Notification tapped: $payload'),
-  );
+  // 2) الإشعارات — غير حرجة
+  try {
+    await PushNotificationService.init(
+      onTap: (payload) => debugPrint('Notification tapped: $payload'),
+    );
+  } catch (e, s) {
+    debugPrint('⚠️ PushNotificationService.init failed: $e\n$s');
+  }
 
-  await AdhanAudioService.init();
+  // 3) الصوت — غير حرجة
+  try {
+    await AdhanAudioService.init();
+  } catch (e, s) {
+    debugPrint('⚠️ AdhanAudioService.init failed: $e\n$s');
+  }
 
-  // ✅ Offline sync start
-  SyncService.instance.start();
+  // 4) المزامنة — غير حرجة
+  try {
+    SyncService.instance.start();
+  } catch (e, s) {
+    debugPrint('⚠️ SyncService.start failed: $e\n$s');
+  }
 
   runApp(const SohbaApp());
 }
@@ -65,8 +86,7 @@ class SohbaApp extends StatelessWidget {
           ChangeNotifierProvider(create: (_) => AuthProvider()..init()),
           ChangeNotifierProvider(create: (_) => GroupProvider()),
           ChangeNotifierProvider(create: (_) => PrayerProvider()),
-          // ❌ AthkarProvider — محذوف
-          ChangeNotifierProvider(create: (_) => BadgeProvider()),      // ✅ باقي
+          ChangeNotifierProvider(create: (_) => BadgeProvider()),
           ChangeNotifierProvider(create: (_) => StreakProvider()),
           ChangeNotifierProvider(create: (_) => NotificationProvider()),
           ChangeNotifierProvider(create: (_) => LockProvider()),
@@ -112,10 +132,13 @@ class _ConfigErrorApp extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.error_outline, size: 64, color: AppColors.error),
+                  const Icon(Icons.error_outline,
+                      size: 64, color: AppColors.error),
                   const SizedBox(height: 16),
-                  Text('إعدادات ناقصة',
-                      style: AppText.heading.copyWith(fontSize: 22)),
+                  Text(
+                    'إعدادات ناقصة',
+                    style: AppText.heading.copyWith(fontSize: 22),
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'تأكد من وجود .env فيه SUPABASE_URL و SUPABASE_ANON_KEY',
